@@ -82,7 +82,7 @@ test('a buy 30 days back shows a non-zero TWR and the comparison chart', async (
 
   // Every benchmark has its row beside the portfolio's. Their figures depend on how many
   // days of fake series the database has kept, so only the rows are asserted.
-  for (const code of ['CDI', 'SELIC', 'IPCA6', 'USDBRL', 'IVVB11']) {
+  for (const code of ['CDI', 'IPCA', 'USDBRL', 'IVVB11']) {
     await expect(page.getByTestId(`benchmark-row-${code}`)).toBeVisible();
   }
 
@@ -97,9 +97,9 @@ test('a buy 30 days back shows a non-zero TWR and the comparison chart', async (
   await references.getByRole('button', { name: 'CDI' }).click();
   await expect(lines).toHaveCount(drawn);
 
-  // A period change refetches, and 12 months clamps to the buy.
-  await page.getByRole('button', { name: '12 meses' }).click();
-  await expect(page.getByRole('button', { name: '12 meses' })).toHaveAttribute('aria-pressed', 'true');
+  // A period change refetches, and 1 year clamps to the buy.
+  await page.getByRole('button', { name: '1 ano' }).click();
+  await expect(page.getByRole('button', { name: '1 ano' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('headline-twr').getByTestId('headline-value')).toContainText('+2,99%');
 
   // A custom period with no flow in it: 9,80 on its base day (21 days back) to 9,91.

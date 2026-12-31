@@ -22,14 +22,13 @@ const halfYear: Returns = {
   timingEffect: -0.0212,
   benchmarks: {
     CDI: { total: 0.0321, annualised: 0.0647 },
-    IPCA6: null,
+    IPCA: null,
     IVVB11: { total: 0.0712, annualised: 0.1459 },
-    SELIC: { total: 0.0322, annualised: 0.0649 },
     USDBRL: { total: -0.0215, annualised: -0.0421 },
   },
   series: [
-    { date: '2026-02-28', portfolio: 100, CDI: 100, IVVB11: 100, SELIC: 100, USDBRL: 100 },
-    { date: '2026-08-31', portfolio: 105.12, CDI: 103.21, IVVB11: 107.12, SELIC: 103.22, USDBRL: 97.85 },
+    { date: '2026-02-28', portfolio: 100, CDI: 100, IVVB11: 100, USDBRL: 100 },
+    { date: '2026-08-31', portfolio: 105.12, CDI: 103.21, IVVB11: 107.12, USDBRL: 97.85 },
   ],
 };
 
@@ -46,7 +45,7 @@ const nothingHeld: Returns = {
   twr: null,
   xirr: null,
   timingEffect: null,
-  benchmarks: { CDI: null, IPCA6: null, IVVB11: null, SELIC: null, USDBRL: null },
+  benchmarks: { CDI: null, IPCA: null, IVVB11: null, USDBRL: null },
   series: [],
 };
 
@@ -208,6 +207,27 @@ describe('ReturnsPage', () => {
     );
   });
 
+  /** Spec 038 test 4. */
+  it('offers every preset, and asks for the one chosen', async () => {
+    const seen = stubReturns(() => ({ body: halfYear }));
+    renderAt('/investments/returns');
+    await screen.findByTestId('headline-twr');
+
+    const presets = [
+      ['30 dias', '30d'],
+      ['3 meses', '3m'],
+      ['6 meses', '6m'],
+      ['No ano', 'ytd'],
+      ['1 ano', '12m'],
+      ['3 anos', '3y'],
+      ['5 anos', '5y'],
+    ] as const;
+    for (const [name, period] of presets) {
+      await userEvent.click(screen.getByRole('button', { name }));
+      await vi.waitFor(() => expect(returnsCalls(seen).at(-1)).toBe(`/api/returns/portfolio?period=${period}`));
+    }
+  });
+
   it('shows a 400 on a custom range under the date it names, as sent', async () => {
     const order = 'A data inicial deve ser anterior ou igual à data final.';
     stubReturns((url) =>
@@ -243,10 +263,9 @@ describe('ReturnsPage: comparison', () => {
 
     const chart = await screen.findByTestId('comparison-chart');
     const toggles = within(chart).getByRole('group', { name: 'Referências no gráfico' });
-    // Every benchmark that could anchor, in the spec's order; IPCA + 6% had no data.
+    // Every benchmark that could anchor, in the spec's order; IPCA had no data.
     expect(within(toggles).getAllByRole('button').map((button) => button.textContent)).toEqual([
       'CDI',
-      'SELIC',
       'Dólar',
       'S&P 500 (IVVB11)',
     ]);
@@ -284,7 +303,7 @@ describe('ReturnsPage: comparison', () => {
     expect(dollar).toHaveTextContent('Dólar');
     expect(plain(dollar)).toContain('-2,15%');
     expect(plain(dollar)).toContain('+7,27 p.p.');
-    expect(screen.getByTestId('benchmark-row-IPCA6')).toHaveTextContent('IPCA + 6%Sem dadosSem dados');
+    expect(screen.getByTestId('benchmark-row-IPCA')).toHaveTextContent('IPCASem dadosSem dados');
 
     // A year or less: totals only.
     expect(within(screen.getByTestId('benchmarks-table')).queryByText('Ao ano')).not.toBeInTheDocument();
@@ -361,7 +380,7 @@ describe('ReturnsPage: per asset', () => {
     renderAt('/investments/returns');
 
     await screen.findByTestId('asset-returns-a-petr4');
-    await userEvent.click(screen.getByRole('button', { name: '12 meses' }));
+    await userEvent.click(screen.getByRole('button', { name: '1 ano' }));
 
     await vi.waitFor(() =>
       expect(seen.filter((request) => request.url.startsWith('/api/returns/assets/')).map((request) => request.url)).toEqual([

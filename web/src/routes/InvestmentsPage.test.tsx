@@ -98,15 +98,14 @@ const sinceInception: Returns = {
   timingEffect: 0.0105,
   benchmarks: {
     CDI: { total: 0.8441, annualised: 0.1312 },
-    IPCA6: { total: 0.6689, annualised: 0.1084 },
+    IPCA: { total: 0.6689, annualised: 0.1084 },
     IVVB11: { total: 0.4697, annualised: 0.0805 },
-    SELIC: { total: 0.8452, annualised: 0.1314 },
     USDBRL: { total: 0.01, annualised: 0.002 },
   },
   series: [
-    { date: '2021-10-03', portfolio: 100, CDI: 100, IPCA6: 100, IVVB11: 100, SELIC: 100, USDBRL: 100 },
-    { date: '2024-01-01', portfolio: 150, CDI: 140, IPCA6: 130, IVVB11: 120, SELIC: 140, USDBRL: 90 },
-    { date: '2026-09-23', portfolio: 184.23, CDI: 184.41, IPCA6: 166.89, IVVB11: 146.97, SELIC: 184.52, USDBRL: 101 },
+    { date: '2021-10-03', portfolio: 100, CDI: 100, IPCA: 100, IVVB11: 100, USDBRL: 100 },
+    { date: '2024-01-01', portfolio: 150, CDI: 140, IPCA: 130, IVVB11: 120, USDBRL: 90 },
+    { date: '2026-09-23', portfolio: 184.23, CDI: 184.41, IPCA: 166.89, IVVB11: 146.97, USDBRL: 101 },
   ],
 };
 
@@ -116,7 +115,7 @@ const thisYear: Returns = {
   twr: { total: -0.0363, annualised: -0.0493 },
   xirr: -0.041,
   timingEffect: 0.0083,
-  benchmarks: { CDI: { total: 0.1052, annualised: 0.1471 }, IPCA6: null, IVVB11: { total: 0.0719, annualised: 0.0999 }, SELIC: null, USDBRL: null },
+  benchmarks: { CDI: { total: 0.1052, annualised: 0.1471 }, IPCA: null, IVVB11: { total: 0.0719, annualised: 0.0999 }, USDBRL: null },
   series: [
     { date: '2025-12-31', portfolio: 100, CDI: 100, IVVB11: 100 },
     { date: '2026-09-23', portfolio: 96.37, CDI: 110.52, IVVB11: 107.19 },
@@ -417,15 +416,15 @@ describe('InvestmentsPage: returns first (016)', () => {
   });
 
   /** Spec 016 web test 7, the tiles. */
-  it('compares with CDI, IPCA + 6% and the S&P 500, the difference in points in its tone', async () => {
+  it('compares with CDI, IPCA and the S&P 500, the difference in points in its tone', async () => {
     stubInvestments(() => [petr4]);
     renderAt('/investments');
 
     const cdi = await screen.findByTestId('hero-benchmark-CDI');
     expect(plain(cdi)).toContain('vs CDI +84,41%');
     expect(within(cdi).getByText('-0,18 p.p.')).toHaveClass('text-negative');
-    const ipca = screen.getByTestId('hero-benchmark-IPCA6');
-    expect(plain(ipca)).toContain('vs IPCA + 6% +66,89%');
+    const ipca = screen.getByTestId('hero-benchmark-IPCA');
+    expect(plain(ipca)).toContain('vs IPCA +66,89%');
     expect(within(ipca).getByText('+17,34 p.p.')).toHaveClass('text-positive');
     const sp500 = screen.getByTestId('hero-benchmark-IVVB11');
     expect(plain(sp500)).toContain('vs S&P 500 +46,97%');
@@ -440,7 +439,16 @@ describe('InvestmentsPage: returns first (016)', () => {
     renderAt('/investments');
 
     const periods = await screen.findByRole('group', { name: 'Período' });
-    expect(within(periods).getAllByRole('button').map((button) => button.textContent)).toEqual(['No ano', '12 meses', 'Desde o início']);
+    expect(within(periods).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      '30 dias',
+      '3 meses',
+      '6 meses',
+      'No ano',
+      '1 ano',
+      '3 anos',
+      '5 anos',
+      'Desde o início',
+    ]);
     expect(within(periods).getByRole('button', { name: 'Desde o início' })).toHaveAttribute('aria-pressed', 'true');
     await screen.findByTestId('hero-twr');
 
@@ -450,8 +458,29 @@ describe('InvestmentsPage: returns first (016)', () => {
     expect(within(periods).getByRole('button', { name: 'No ano' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('hero-twr')).toHaveClass('text-negative');
     expect(plain(screen.getByTestId('hero-annualised'))).toBe('em 266 dias');
-    expect(plain(screen.getByTestId('hero-benchmark-IPCA6'))).toContain('Sem dados');
+    expect(plain(screen.getByTestId('hero-benchmark-IPCA'))).toContain('Sem dados');
     expect(returnsCalls(seen)).toEqual(['/api/returns/portfolio?period=inception', '/api/returns/portfolio?period=ytd']);
+  });
+
+  /** Spec 038 test 4. */
+  it('asks for whichever preset is chosen', async () => {
+    const seen = stubInvestments(() => [petr4]);
+    renderAt('/investments');
+    const periods = await screen.findByRole('group', { name: 'Período' });
+
+    const presets = [
+      ['30 dias', '30d'],
+      ['3 meses', '3m'],
+      ['6 meses', '6m'],
+      ['No ano', 'ytd'],
+      ['1 ano', '12m'],
+      ['3 anos', '3y'],
+      ['5 anos', '5y'],
+    ] as const;
+    for (const [name, period] of presets) {
+      await userEvent.click(within(periods).getByRole('button', { name }));
+      await vi.waitFor(() => expect(returnsCalls(seen).at(-1)).toBe(`/api/returns/portfolio?period=${period}`));
+    }
   });
 
   it('says so when nothing was valued in the period', async () => {

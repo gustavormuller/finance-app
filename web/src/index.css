@@ -47,6 +47,7 @@
   --chart-3: #059669;
   --chart-4: #d97706;
   --chart-5: #db2777;
+  --chart-dollar: #166534;
 }
 
 .dark {
@@ -79,6 +80,7 @@
   --chart-3: #34d399;
   --chart-4: #fbbf24;
   --chart-5: #f472b6;
+  --chart-dollar: #16a34a;
 }
 
 @theme inline {

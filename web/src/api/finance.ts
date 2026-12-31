@@ -523,7 +523,7 @@ export interface DailyRow {
 // ---- returns --------------------------------------------------------------------
 
 /** The `period` query value; `custom` takes `from`/`to` (`YYYY-MM-DD`). */
-export type ReturnsPeriodKind = 'inception' | 'ytd' | '12m' | 'custom';
+export type ReturnsPeriodKind = '30d' | '3m' | '6m' | 'ytd' | '12m' | '3y' | '5y' | 'inception' | 'custom';
 
 export interface ReturnsQuery {
   period: ReturnsPeriodKind;

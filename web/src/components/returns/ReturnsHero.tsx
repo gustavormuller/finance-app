@@ -5,7 +5,7 @@ import Alert from '@/components/Alert';
 import Card from '@/components/Card';
 import { returnsInUsd, type Currency } from '@/lib/currency';
 import { pointsDifference } from '@/lib/decimal';
-import { benchmarkShortLabel, formatDate, returnsPeriodLabels } from '@/lib/labels';
+import { benchmarkShortLabel, formatDate, returnsPeriodLabels, returnsPeriods } from '@/lib/labels';
 import { NO_DATA, formatPoints, formatRate, perYear, showsAnnualised, signTone } from '@/lib/rates';
 import { cn } from '@/lib/utils';
 
@@ -14,11 +14,11 @@ import { usePortfolioReturns } from './queries';
 
 type Preset = Exclude<ReturnsPeriodKind, 'custom'>;
 
-/** P1's order: the short periods first, the default last. */
-const PRESETS: Preset[] = ['ytd', '12m', 'inception'];
+/** The selector's periods but the custom range, which only the report offers. */
+const PRESETS = returnsPeriods.filter((period): period is Preset => period !== 'custom');
 
-/** What the hero compares with (016, decision 2); SELIC and the dollar are in the report. */
-const CODES = ['CDI', 'IPCA6', 'IVVB11'];
+/** What the hero compares with (016, decision 2); the dollar is in the report. */
+const CODES = ['CDI', 'IPCA', 'IVVB11'];
 
 /**
  * The portfolio's returns, first thing on `/investments` (016, design P1): the period's

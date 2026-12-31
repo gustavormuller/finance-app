@@ -59,3 +59,7 @@ const indexTick = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
  * the axis spans a few points, and ticks rounded to whole numbers repeat.
  */
 export const formatIndexTick = (value: number) => indexTick.format(value);
+
+/** A base-100 index as a chart's tooltip and hidden table write it. */
+export const formatIndex = (value: number) =>
+  value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
