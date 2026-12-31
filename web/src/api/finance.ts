@@ -571,6 +571,8 @@ export interface Returns {
   timingEffect: number | null;
   benchmarks: Record<string, PeriodReturn | null>;
   series: ReturnsPoint[];
+  /** The banks' first reading, when their fixed income is in the figures (039); the portfolio's only. */
+  fixedIncomeSince?: string | null;
 }
 
 /** `GET /api/returns/assets/{id}`: the same, and the FX split, null for a BRL asset. */

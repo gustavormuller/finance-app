@@ -10,6 +10,7 @@ import { NO_DATA, formatPoints, formatRate, perYear, showsAnnualised, signTone }
 import { cn } from '@/lib/utils';
 
 import ComparisonChart from './ComparisonChart';
+import FixedIncomeNote from './FixedIncomeNote';
 import { usePortfolioReturns } from './queries';
 
 type Preset = Exclude<ReturnsPeriodKind, 'custom'>;
@@ -62,6 +63,7 @@ export default function ReturnsHero({ currency }: { currency: Currency }) {
                 <b className="text-foreground tabular-nums">{perYear(data.xirr)}</b>
                 {inDollars && ' (em reais)'}
               </p>
+              {data.fixedIncomeSince && <FixedIncomeNote since={data.fixedIncomeSince} />}
             </>
           )}
         </div>

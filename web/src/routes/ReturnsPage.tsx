@@ -5,6 +5,7 @@ import type { ReturnsQuery } from '@/api/finance';
 import CurrencyToggle from '@/components/investments/CurrencyToggle';
 import { usePositions } from '@/components/investments/queries';
 import AssetReturnsTable from '@/components/returns/AssetReturnsTable';
+import FixedIncomeNote from '@/components/returns/FixedIncomeNote';
 import { usePortfolioReturns } from '@/components/returns/queries';
 import ReturnsReport from '@/components/returns/ReturnsReport';
 import { returnsInUsd, useCurrencyChoice } from '@/lib/currency';
@@ -33,7 +34,13 @@ export default function ReturnsPage() {
         </div>
       </div>
 
-      <ReturnsReport query={query} onQuery={setQuery} returns={returns} currency={currency} />
+      <ReturnsReport
+        query={query}
+        onQuery={setQuery}
+        returns={returns}
+        currency={currency}
+        extra={returns.data?.fixedIncomeSince && <FixedIncomeNote since={returns.data.fixedIncomeSince} />}
+      />
 
       {returns.data?.twr && positions.data && <AssetReturnsTable positions={positions.data} query={query} inDollars={inDollars} />}
     </section>

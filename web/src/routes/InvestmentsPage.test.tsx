@@ -495,6 +495,25 @@ describe('InvestmentsPage: returns first (016)', () => {
     expect(screen.queryByTestId('hero-twr')).not.toBeInTheDocument();
   });
 
+  it('shows the return of fixed income with no position, and says what it leaves out (039)', async () => {
+    const fixedOnly = { ...nothing, totalBrl: 1100, allocation: [{ class: 'FixedIncome', valueBrl: 1100, share: 1 }] };
+    stubInvestments(
+      () => [],
+      (_, url) =>
+        url.pathname === '/api/investments/summary'
+          ? { body: fixedOnly }
+          : url.pathname === '/api/returns/portfolio'
+            ? { body: { ...sinceInception, fixedIncomeSince: '2026-09-20' } }
+            : undefined,
+    );
+    renderAt('/investments');
+
+    const hero = await screen.findByTestId('returns-hero');
+    expect(await within(hero).findByText(/^Inclui a renda fixa/)).toHaveTextContent(
+      'Inclui a renda fixa que você tem hoje nos bancos. O que foi resgatado antes de 20/09/2026 não aparece, porque o banco não informa.',
+    );
+  });
+
   it('asks for no returns while nothing is held', async () => {
     const seen = stubInvestments(() => []);
     renderAt('/investments');
