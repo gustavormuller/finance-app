@@ -3,6 +3,7 @@ namespace Finance.Api.Domain.Import;
 /// <summary>One movement as the bank connection sent it (030), before anything is decided about it.</summary>
 /// <param name="Amount">In <paramref name="Currency"/>. On a card a purchase is positive.</param>
 /// <param name="AmountInAccountCurrency">What the bank converted a foreign purchase to; null when it sent none.</param>
+/// <param name="LaterInstalment">An instalment the card has not charged yet: it falls on a later bill.</param>
 public sealed record BankTransaction(
     string Id,
     DateTimeOffset Date,
@@ -11,10 +12,13 @@ public sealed record BankTransaction(
     string Currency,
     decimal? AmountInAccountCurrency,
     bool Pending,
-    string? Category);
+    string? Category,
+    bool LaterInstalment = false);
 
-/// <summary>The rows ready for the staging, and how many the bank has not settled yet.</summary>
-public sealed record BankRowsRead(IReadOnlyList<ParsedRow> Rows, int Pending);
+/// <summary>The rows ready for the staging, and what was left out of them.</summary>
+/// <param name="Pending">How many a bank account has not settled yet.</param>
+/// <param name="LaterInstalments">What a card will only charge on later bills, as a positive sum (031).</param>
+public sealed record BankRowsRead(IReadOnlyList<ParsedRow> Rows, int Pending, decimal LaterInstalments);
 
 /// <summary>What the bank connection sends, as the rows an uploaded statement would give (030).</summary>
 public static class BankRows
@@ -42,14 +46,19 @@ public static class BankRows
 
     /// <summary>
     /// A card's amounts are turned around, so a purchase leaves and a bill payment
-    /// arrives. A pending row can still change or vanish, so it is counted, not read.
+    /// arrives. What is pending on a card is its open bill, so it is read and marked; on a
+    /// bank account the balance does not hold it yet, so it is only counted (031).
     /// </summary>
     public static BankRowsRead Read(IReadOnlyList<BankTransaction> transactions, bool card, string accountCurrency)
     {
-        var settled = transactions.Where(transaction => !transaction.Pending).ToList();
-        var rows = settled.Select((transaction, index) => ToRow(transaction, index + 1, card, accountCurrency)).ToList();
+        var later = transactions.Where(transaction => card && transaction.LaterInstalment).ToList();
+        var due = transactions.Where(transaction => card ? !transaction.LaterInstalment : !transaction.Pending).ToList();
+        var rows = due.Select((transaction, index) => ToRow(transaction, index + 1, card, accountCurrency)).ToList();
 
-        return new BankRowsRead(rows, transactions.Count - settled.Count);
+        return new BankRowsRead(
+            rows,
+            transactions.Count - due.Count - later.Count,
+            later.Sum(transaction => transaction.AmountInAccountCurrency ?? transaction.Amount));
     }
 
     public static bool IsOwnTransfer(string? category) => category is not null && OwnTransfers.Contains(category);
@@ -70,7 +79,8 @@ public static class BankRows
             transaction.Description,
             transaction.Id,
             [],
-            Category(transaction.Category));
+            Category(transaction.Category),
+            transaction.Pending);
     }
 
     /// <summary>The day in Brazil. Exactly midnight UTC is a day the bank sent without a time.</summary>

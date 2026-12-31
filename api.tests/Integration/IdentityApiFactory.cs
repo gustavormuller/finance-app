@@ -140,6 +140,9 @@ internal sealed class IdentityApiFactory(
                 // shared database. The job itself stays on: it only runs what a host enqueues.
                 ["Ai:AnalysisSweep"] = "false",
 
+                // Off, or the developer's own user secrets would have every host read their bank.
+                ["Pluggy:SyncEveryMinutes"] = "0",
+
                 // The real handler is never asked to talk to Google, but OAuthOptions
                 // validates that both are present before it will run at all.
                 ["Google:ClientId"] = "test-client-id",

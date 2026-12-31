@@ -17,5 +17,8 @@ public sealed class PluggyOptions
     /// <summary>The bank's name, as the screen shows it, to the id of its connection.</summary>
     public Dictionary<string, string> Items { get; set; } = [];
 
+    /// <summary>How often the banks are read without being asked (031); 0 turns it off.</summary>
+    public int SyncEveryMinutes { get; set; } = 60;
+
     public bool IsConfigured => ClientId.Length > 0 && ClientSecret.Length > 0 && Items.Count > 0;
 }

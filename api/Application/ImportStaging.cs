@@ -140,6 +140,7 @@ public sealed class ImportStaging(AppDbContext database)
             NormalizedDescription = normalized.Length == 0 ? null : normalized,
             ExternalId = string.IsNullOrWhiteSpace(row.ExternalId) ? null : row.ExternalId.Trim(),
             ProviderCategory = row.ProviderCategory,
+            Pending = row.Pending,
             Status = valid ? StagedRowStatus.Ready : StagedRowStatus.Invalid,
             Included = valid,
             Issues = valid ? null : JsonSerializer.Serialize(issues),

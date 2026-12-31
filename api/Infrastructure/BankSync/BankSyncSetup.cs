@@ -11,6 +11,7 @@ public static class BankSyncSetup
         services.AddHttpClient<PluggyClient>(client => client.Timeout = TimeSpan.FromSeconds(30)).RemoveAllLoggers();
 
         services.AddScoped<Application.BankSync>();
+        services.AddHostedService<Jobs.BankSyncJob>();
 
         return services;
     }

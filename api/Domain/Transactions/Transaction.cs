@@ -63,4 +63,10 @@ public sealed class Transaction : IUserOwned
     /// the category the user settled on (029); nothing reads it for a balance or a report.
     /// </summary>
     public string? ProviderCategory { get; set; }
+
+    /// <summary>
+    /// On the card's open bill, not settled by the bank yet (031): the next sync may correct
+    /// it or take it away. Never true for a row from a file or typed by hand.
+    /// </summary>
+    public bool Pending { get; set; }
 }

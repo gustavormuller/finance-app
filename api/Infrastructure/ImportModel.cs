@@ -33,6 +33,7 @@ internal static class ImportModel
             transaction.Property(entity => entity.ExternalId).HasMaxLength(ExternalIdLength);
             transaction.Property(entity => entity.NormalizedDescription).HasMaxLength(DescriptionLength);
             transaction.Property(entity => entity.ProviderCategory).HasMaxLength(ProviderCategoryLength);
+            transaction.Property(entity => entity.Pending).HasDefaultValue(false);
 
             // RESTRICT: undo deletes the transactions first, then the batch,
             // explicitly and in one database transaction. A cascade would let an
@@ -88,6 +89,7 @@ internal static class ImportModel
             staged.Property(entity => entity.NormalizedDescription).HasMaxLength(DescriptionLength);
             staged.Property(entity => entity.ExternalId).HasMaxLength(ExternalIdLength);
             staged.Property(entity => entity.ProviderCategory).HasMaxLength(ProviderCategoryLength);
+            staged.Property(entity => entity.Pending).HasDefaultValue(false);
             staged.Property(entity => entity.Issues).HasColumnType("text");
 
             staged.HasOne<Domain.Identity.AppUser>()

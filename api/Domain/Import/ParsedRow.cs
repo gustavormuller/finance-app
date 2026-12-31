@@ -13,6 +13,7 @@
 /// <param name="ExternalId">The OFX <c>FITID</c> or the bank connection's id; null for CSV.</param>
 /// <param name="Issues">pt-BR, one per problem the parser found. Empty is not a promise of validity.</param>
 /// <param name="ProviderCategory">The bank connection's own category (030); null for a file.</param>
+/// <param name="Pending">The bank has not settled it yet (031); false for a file.</param>
 public sealed record ParsedRow(
     int RowNumber,
     DateOnly? Date,
@@ -21,7 +22,8 @@ public sealed record ParsedRow(
     string RawDescription,
     string? ExternalId,
     IReadOnlyList<string> Issues,
-    string? ProviderCategory = null);
+    string? ProviderCategory = null,
+    bool Pending = false);
 
 /// <summary>
 /// Every message a staged row can carry. They are rendered verbatim in the preview,
