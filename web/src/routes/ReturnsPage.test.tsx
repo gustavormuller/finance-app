@@ -109,6 +109,13 @@ describe('ReturnsPage', () => {
     expect(link).toHaveAttribute('href', '/investments/returns');
   });
 
+  it('says under the headline that fixed income is in it, and only then (039)', async () => {
+    stubReturns((url) => ({ body: url.searchParams.get('period') === 'ytd' ? halfYear : { ...halfYear, fixedIncomeSince: '2026-09-20' } }));
+    renderAt('/investments/returns');
+
+    expect(await screen.findByText(/O que foi resgatado antes de 20\/09\/2026 não aparece/)).toBeInTheDocument();
+  });
+
   /** Spec web unit test 33, a loss from timing. */
   it('shows the timing effect with its sentence, in the expense colour when negative', async () => {
     stubReturns(() => ({ body: halfYear }));

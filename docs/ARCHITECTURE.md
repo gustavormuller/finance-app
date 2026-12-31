@@ -941,6 +941,7 @@ Financial data does not need to be exposed. The Tunnel eliminates open ports and
 ### ADR-006 — Movements instead of balances
 A consolidated position as a column prevents retroactive recomputation. TWR and XIRR depend on the complete flow with dates — an event model is a requirement.
 **Amendment (033).** Fixed income held at a linked bank is the exception: the banks send its balance and hardly any movement. It is stored as the bank reports it, one row per investment and day (`BankInvestmentDaily`), counts in the net worth and stays out of TWR and XIRR.
+**Amendment (039).** Fixed income now enters the portfolio's TWR and XIRR, from its purchase, with the days before the first reading estimated from the CDI. Nothing new is stored, and an asset's own return is unchanged.
 
 ### ADR-007 — Multi-tenancy from the first migration *(revised)*
 **The previous version said "no `user_id`". Wrong the moment family and friends entered the scope.**

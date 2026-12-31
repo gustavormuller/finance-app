@@ -19,8 +19,7 @@ import { cn } from '@/lib/utils';
 /**
  * `/investments`, laid out by 016's design P1: how the portfolio is doing first, then
  * what is held. The returns lead; the positions table and "Adicionar ativo" follow
- * under "Posições". With nothing held there are no returns to show; the banks' fixed
- * income alone is still invested (037).
+ * under "Posições". With no position and no fixed income there are no returns to show.
  */
 export default function InvestmentsPage() {
   const display = useDisplayCurrency();
@@ -47,7 +46,7 @@ export default function InvestmentsPage() {
         }
       />
 
-      {positions.length > 0 && <ReturnsHero currency={display.chosen} />}
+      {(positions.length > 0 || fixedIncome) && <ReturnsHero currency={display.chosen} />}
 
       {(valued || fixedIncome) && summary && (
         <div

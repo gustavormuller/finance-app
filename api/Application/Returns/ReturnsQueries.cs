@@ -21,7 +21,8 @@ public sealed record FxView(decimal Native, decimal Fx, decimal Total);
 /// <summary>
 /// 008's response. Everything is <c>null</c> and <c>Series</c> empty when nothing was held
 /// in the period (spec test 27). <c>Benchmarks</c> is keyed by code; the labels shown on
-/// screen live in the web client.
+/// screen live in the web client. <c>FixedIncomeSince</c> is the banks' first reading, when
+/// their fixed income is in the figures (039).
 /// </summary>
 public sealed record ReturnsView(
     PeriodView? Period,
@@ -29,7 +30,8 @@ public sealed record ReturnsView(
     decimal? Xirr,
     decimal? TimingEffect,
     IReadOnlyDictionary<string, BenchmarkView?> Benchmarks,
-    IReadOnlyList<IReadOnlyDictionary<string, object>> Series);
+    IReadOnlyList<IReadOnlyDictionary<string, object>> Series,
+    DateOnly? FixedIncomeSince);
 
 /// <summary>One asset's returns: <see cref="ReturnsView"/> and its FX split, <c>null</c> for a BRL asset.</summary>
 public sealed record AssetReturnsView(
@@ -82,7 +84,7 @@ public sealed class ReturnsQueries(AppDbContext db, TimeProvider clock, IOptions
         var benchmarks = options.Value.Benchmarks.Keys.Order(StringComparer.Ordinal).ToDictionary(code => code, _ => (BenchmarkView?)null);
         if (measured is null)
         {
-            return new ReturnsView(null, null, null, null, benchmarks, []);
+            return new ReturnsView(null, null, null, null, benchmarks, [], null);
         }
 
         var twr = measured.Twr;
@@ -121,10 +123,14 @@ public sealed class ReturnsQueries(AppDbContext db, TimeProvider clock, IOptions
             Round(measured.Xirr),
             Round(TimingEffect.Of(measured.Xirr, twr.Annualised)),
             benchmarks,
-            series);
+            series,
+            measured.FixedIncomeSince);
     }
 
-    /// <summary>The period, TWR and XIRR of one asset or the whole portfolio; <c>null</c> when nothing was held.</summary>
+    /// <summary>
+    /// The period, TWR and XIRR of one asset or the whole portfolio, the latter with the banks'
+    /// fixed income (039); <c>null</c> when nothing was held.
+    /// </summary>
     private async Task<Measured?> MeasureAsync(Guid? assetId, ReturnsQuery query, CancellationToken cancellationToken)
     {
         var assets = await (
@@ -147,13 +153,23 @@ public sealed class ReturnsQueries(AppDbContext db, TimeProvider clock, IOptions
                 .Select(row => (DateOnly?)row.Date)
                 .FirstOrDefault())
             .MaxAsync(cancellationToken);
-        if (movements.Count == 0 || lastRow is null)
+        var readings = assetId is null
+            ? await db.BankInvestmentDaily.AsNoTracking().ToListAsync(cancellationToken)
+            : [];
+        var positioned = movements.Count > 0 && lastRow is not null;
+        if (!positioned && readings.Count == 0)
         {
             return null;
         }
 
-        var firstMovement = movements.SelectMany(group => group).Min(movement => movement.Date);
-        if (ReturnsPeriods.Resolve(query.Kind, query.From, query.To, Today, firstMovement, lastRow.Value) is not { } range)
+        // With no position, the last day anything was read.
+        var lastDay = positioned ? lastRow!.Value : readings.Max(reading => reading.Date);
+        var banks = await FixedIncomeAsync(readings, lastDay, cancellationToken);
+        var starts = banks.Select(bank => bank[0].Date);
+        var firstMovement = (positioned ? starts.Concat(movements.SelectMany(group => group).Select(movement => movement.Date)) : starts)
+            .DefaultIfEmpty(DateOnly.MaxValue)
+            .Min();
+        if (ReturnsPeriods.Resolve(query.Kind, query.From, query.To, Today, firstMovement, lastDay) is not { } range)
         {
             return null;
         }
@@ -177,7 +193,11 @@ public sealed class ReturnsQueries(AppDbContext db, TimeProvider clock, IOptions
 
         // An asset with no row in the period has no known value: it is in neither return.
         var valued = assets.Where(asset => rows[asset.Id].Any()).ToList();
-        if (valued.Count == 0)
+        var fixedIncome = banks
+            .Select(bank => bank.Where(day => day.Date >= opening && day.Date <= range.To).ToList())
+            .Where(days => days.Any(day => day.Value != 0m || day.Flow != 0m))
+            .ToList();
+        if (valued.Count == 0 && fixedIncome.Count == 0)
         {
             return null;
         }
@@ -188,7 +208,7 @@ public sealed class ReturnsQueries(AppDbContext db, TimeProvider clock, IOptions
             : await UsdBrlAsync(foreign.SelectMany(asset => movements[asset.Id]).Min(movement => movement.Date), range.To, cancellationToken);
 
         var days = valued.Select(asset => ReturnSeries.InBrl(asset.Currency, rows[asset.Id].ToList(), movements[asset.Id], fxRates));
-        var twr = TimeWeightedReturn.Compute(PortfolioAggregation.Sum(days))!;
+        var twr = TimeWeightedReturn.Compute(PortfolioAggregation.Sum(days.Concat(fixedIncome)))!;
 
         var flows = valued.SelectMany(asset =>
         {
@@ -196,12 +216,41 @@ public sealed class ReturnsQueries(AppDbContext db, TimeProvider clock, IOptions
             var open = held[0].Date == opening ? new DailyPoint(opening, held[0].ValueBrl) : new DailyPoint(DateOnly.MinValue, 0m);
             return MoneyWeightedReturn.FlowsInBrl(
                 asset.Currency, movements[asset.Id], fxRates, open, new DailyPoint(range.To, held[^1].ValueBrl));
-        }).ToList();
+        }).Concat(fixedIncome.SelectMany(bank => FixedIncomeSeries.Flows(bank, opening))).ToList();
 
         var fx = assetId is null ? null : FxDecomposition.Split(
             valued[0].Currency, rows[valued[0].Id].ToList(), movements[valued[0].Id], fxRates);
         var benchmarks = await BenchmarksAsync(twr.Index[0].Date, range.To, cancellationToken);
-        return new Measured(range, twr, MoneyWeightedReturn.Compute(flows), benchmarks, fx);
+        var since = fixedIncome.Count == 0 ? (DateOnly?)null : readings.Min(reading => reading.Date);
+        return new Measured(range, twr, MoneyWeightedReturn.Compute(flows), benchmarks, fx, since);
+    }
+
+    /// <summary>Each bank investment's days up to <paramref name="last"/>, from its readings and the CDI (039).</summary>
+    private async Task<List<IReadOnlyList<ReturnDay>>> FixedIncomeAsync(
+        List<BankInvestmentDaily> readings, DateOnly last, CancellationToken cancellationToken)
+    {
+        if (readings.Count == 0)
+        {
+            return [];
+        }
+
+        var held = readings.GroupBy(reading => reading.ExternalId)
+            .Select(group => group.OrderBy(reading => reading.Date).ToList())
+            .ToList();
+        var earliest = held.Min(rows => rows[0].PurchaseDate ?? rows[0].Date);
+        var cdi = (await db.Benchmarks.AsNoTracking()
+                .Where(value => value.Code == "CDI" && value.Date > earliest)
+                .ToListAsync(cancellationToken))
+            .Select(value => new DailyPoint(value.Date, value.Value))
+            .ToList();
+
+        return held
+            .Select(rows => FixedIncomeSeries.Build(
+                [.. rows.Select(row => new FixedIncomeReading(row.Date, row.Value, row.Invested))],
+                rows[0].PurchaseDate, rows[0].Rate, rows[0].RateType, cdi, last))
+            // Bought after the portfolio's last valued day: nothing of it to measure yet.
+            .Where(days => days.Count > 0)
+            .ToList();
     }
 
     /// <summary>
@@ -266,5 +315,6 @@ public sealed class ReturnsQueries(AppDbContext db, TimeProvider clock, IOptions
         TwrResult Twr,
         Rate? Xirr,
         IReadOnlyList<(string Code, IReadOnlyList<DailyPoint> Index)> Benchmarks,
-        FxSplit? Fx);
+        FxSplit? Fx,
+        DateOnly? FixedIncomeSince);
 }
