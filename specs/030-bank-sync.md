@@ -47,6 +47,11 @@ Counts only; no real row belongs in this repository.
 | 16 | Failure | Each account is staged on its own. One bank failing does not lose the others. |
 | 17 | Database | Real data goes into a new, empty database. `financas` keeps its demo data and is not migrated. The owner reviews the SQL first. |
 
+## Found on the first real read
+
+- 172 card rows are described only as "99", the ride app. The normaliser stripped digits and left them Invalid as "Descrição vazia". A description made only of digits is now kept.
+- Both bank accounts end at the bank's balance after committing every row.
+
 ## Out of scope
 
 - Fixed income (031), then Binance and B3

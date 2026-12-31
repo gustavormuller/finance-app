@@ -29,6 +29,7 @@ public sealed class DescriptionNormalizerTests
     [InlineData("PAGTO FATURA #4521", "PAGTO FATURA")]
     [InlineData("AMAZON BR 2/6 (parcela)", "AMAZON BR (PARCELA)")]
     [InlineData("SPOTIFY: assinatura", "SPOTIFY ASSINATURA")]
+    [InlineData(" 99 ", "99")] // the ride app: a merchant whose whole name is a number (030)
     [InlineData("TED 341 0001 12345-6 FULANO", "TED FULANO")]
     public void Strips_ids_dates_and_separators_from_real_descriptions(string raw, string expected) =>
         Assert.Equal(expected, DescriptionNormalizer.Normalize(raw));
@@ -71,6 +72,7 @@ public sealed class DescriptionNormalizerTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("12/03/2026")]
+    [InlineData("99")]
     public void Normalizing_twice_changes_nothing(string raw)
     {
         var once = DescriptionNormalizer.Normalize(raw);
