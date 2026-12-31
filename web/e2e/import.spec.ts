@@ -284,9 +284,14 @@ test('the review lets a duplicate in, leaves a row out, refiles one and filters 
   const offered = async (text: string) =>
     (await stagedRow(page, 'Ready', text).getByRole('combobox').locator('option').allTextContents()).sort();
   expect(await offered('CONTA DE LUZ CEMIG')).toEqual(
-    ['Alimentação', 'Lazer', 'Moradia', 'Outros', 'Saúde', 'Transferência', 'Transporte'].sort(),
+    [
+      'Alimentação', 'Compras', 'Lazer', 'Moradia', 'Outros', 'Saúde', 'Serviços', 'Taxas e impostos',
+      'Transferência', 'Transporte', 'Viagem',
+    ].sort(),
   );
-  expect(await offered('EMPRESA XYZ LTDA')).toEqual(['Outras receitas', 'Salário', 'Transferência'].sort());
+  expect(await offered('EMPRESA XYZ LTDA')).toEqual(
+    ['Outras receitas', 'Rendimentos', 'Salário', 'Transferência'].sort(),
+  );
 
   // Each change is saved before the next: the rows are disabled until it is. A click and
   // not uncheck(): the tick follows the query cache a moment after the click, not in it.

@@ -87,19 +87,4 @@ public sealed class BankRowsTests
         Assert.Null(Only(Row(category: " ")).ProviderCategory);
         Assert.Equal(100, Only(Row(category: new string('x', 150))).ProviderCategory!.Length);
     }
-
-    /// <summary>030 spec test 5.</summary>
-    [Theory]
-    [InlineData("Same person transfer", true)]
-    [InlineData("Credit card payment", true)]
-    [InlineData("Investments", true)]
-    [InlineData("Fixed income", true)]
-    [InlineData("Transfer - PIX", false)]
-    [InlineData("Proceeds interests and dividends", false)]
-    [InlineData("Groceries", false)]
-    [InlineData(null, false)]
-    public void Only_the_owners_own_money_moving_is_a_transfer(string? category, bool expected)
-    {
-        Assert.Equal(expected, BankRows.IsOwnTransfer(category));
-    }
 }

@@ -1,6 +1,7 @@
 ﻿using System.Text;
 using Finance.Api.Application;
 using Finance.Api.Application.Transactions;
+using Finance.Api.Domain.Import;
 using Finance.Api.Domain.Transactions;
 using Finance.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -163,6 +164,7 @@ public static class TransactionEndpoints
                 UserId = currentUser.Id!.Value,
                 AccountId = request.AccountId,
                 CategoryId = request.CategoryId,
+                CategorySource = CategorySource.User,
                 Money = new Money(request.Amount, request.Currency),
                 Date = request.Date,
                 Description = request.Description.Trim(),
@@ -202,7 +204,13 @@ public static class TransactionEndpoints
             }
 
             transaction.AccountId = request.AccountId;
-            transaction.CategoryId = request.CategoryId;
+            // The form sends every field, so only a different category is the person's choice (032).
+            if (transaction.CategoryId != request.CategoryId)
+            {
+                transaction.CategoryId = request.CategoryId;
+                transaction.CategorySource = CategorySource.User;
+            }
+
             transaction.Money = new Money(request.Amount, request.Currency);
             transaction.Date = request.Date;
             transaction.Description = request.Description.Trim();

@@ -35,7 +35,7 @@ public sealed class DefaultCategoriesTests(PostgresFixture postgres)
                 .OrderBy(category => category.Name, StringComparer.Ordinal));
 
         Assert.Equal(
-            ["Outras receitas", "Salário"],
+            ["Outras receitas", "Rendimentos", "Salário"],
             seeded.Where(category => category.Kind == CategoryKind.Income)
                 .Select(category => category.Name)
                 .Order(StringComparer.Ordinal));

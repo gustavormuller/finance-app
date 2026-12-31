@@ -33,18 +33,6 @@ public static class BankRows
     private static readonly TimeSpan Brazil = TimeSpan.FromHours(-3);
 
     /// <summary>
-    /// The categories that mean the owner's own money changed place, so it is neither
-    /// income nor spending (030, decision 12).
-    /// </summary>
-    private static readonly HashSet<string> OwnTransfers = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Same person transfer",
-        "Credit card payment",
-        "Investments",
-        "Fixed income",
-    };
-
-    /// <summary>
     /// A card's amounts are turned around, so a purchase leaves and a bill payment
     /// arrives. What is pending on a card is its open bill, so it is read and marked; on a
     /// bank account the balance does not hold it yet, so it is only counted (031).
@@ -60,8 +48,6 @@ public static class BankRows
             transactions.Count - due.Count - later.Count,
             later.Sum(transaction => transaction.AmountInAccountCurrency ?? transaction.Amount));
     }
-
-    public static bool IsOwnTransfer(string? category) => category is not null && OwnTransfers.Contains(category);
 
     private static ParsedRow ToRow(BankTransaction transaction, int number, bool card, string accountCurrency)
     {

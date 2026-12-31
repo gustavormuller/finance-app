@@ -1,6 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using Finance.Api.Domain.Import;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -236,11 +237,130 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
         var first = await context.Transactions.SingleAsync(ct);
         Assert.Equal((categories["Transferência"].Id, "Investments"), (first.CategoryId, first.ProviderCategory));
         first.CategoryId = categories["Lazer"].Id;
+        first.CategorySource = CategorySource.User;
         await context.SaveChangesAsync(ct);
 
         pluggy.Rows["bank-1"].Add(new Row("b", -60m, "Aplicacao cofrinho", Category: "Investments"));
         await SyncAsync(session.User, ct);
         Assert.Equal(categories["Lazer"].Id, (await context.Transactions.SingleAsync(row => row.ExternalId == "b", ct)).CategoryId);
+    }
+
+    /// <summary>032 spec tests 4 and 5.</summary>
+    [Fact]
+    public async Task The_bank_files_what_it_names_and_never_over_the_persons_choice()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pluggy = new FakePluggy().With(
+            Checking,
+            new Row("a", -50m, "Corrida", Category: "Taxi and ride-hailing"),
+            new Row("b", 50m, "Loja estorno", Category: "Shopping"),
+            new Row("c", -9m, "Pix enviado", Category: "Transfer - PIX"),
+            new Row("d", -30m, "Barbearia", Category: "Services"));
+        await using var session = await OwnerAsync(pluggy, ct);
+        await CreateFromAsync(session.User, Checking, ct);
+
+        Assert.Equal(
+            [
+                ("a", "Transporte", CategorySource.Provider),
+                ("b", "Outras receitas", CategorySource.Default),
+                ("c", "Outros", CategorySource.Default),
+                ("d", "Serviços", CategorySource.Provider),
+            ],
+            await FiledAsync(session.User, ct));
+
+        // "Outros" chosen by the person is a choice, not the lack of one.
+        await RecategoriseAsync(session.User, "d", "Outros", ct);
+        pluggy.Rows["bank-1"].AddRange(
+        [
+            new Row("e", -30m, "Barbearia", Category: "Services"),
+            new Row("f", -9m, "Corrida", Category: "Eating out"),
+        ]);
+        await SyncAsync(session.User, ct);
+
+        var filed = await FiledAsync(session.User, ct);
+        Assert.Contains(("d", "Outros", CategorySource.User), filed);
+        Assert.Contains(("e", "Outros", CategorySource.History), filed);
+        Assert.Contains(("f", "Alimentação", CategorySource.Provider), filed);
+
+        await SyncAsync(session.User, ct);
+        Assert.Equal(filed, await FiledAsync(session.User, ct));
+    }
+
+    /// <summary>032 spec test 6.</summary>
+    [Fact]
+    public async Task Rows_from_before_are_refiled_and_the_ones_the_person_filed_are_not()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pluggy = new FakePluggy().With(
+            Checking,
+            new Row("a", -50m, "Corrida", Category: "Taxi and ride-hailing"),
+            new Row("b", -40m, "Mercado", Category: "Groceries"),
+            new Row("c", 50m, "Loja estorno", Category: "Shopping"),
+            new Row("d", -9m, "Corretora", Category: "Variable income"));
+        await using var session = await OwnerAsync(pluggy, ct);
+        await CreateFromAsync(session.User, Checking, ct);
+        var categories = await session.User.CategoriesAsync(ct);
+
+        // As 031 left them: the sign default, with nobody recorded as choosing it.
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
+        await context.Transactions.ExecuteUpdateAsync(set => set
+            .SetProperty(row => row.CategorySource, CategorySource.None)
+            .SetProperty(row => row.CategoryId, row => row.Money.Amount < 0 ? categories["Outros"].Id : categories["Outras receitas"].Id), ct);
+        await context.Transactions.Where(row => row.ExternalId == "b")
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.CategoryId, categories["Lazer"].Id), ct);
+
+        await SyncAsync(session.User, ct);
+
+        Assert.Equal(
+            [
+                ("a", "Transporte", CategorySource.Provider),
+                ("b", "Lazer", CategorySource.None),
+                ("c", "Outras receitas", CategorySource.None),
+                ("d", "Transferência", CategorySource.Provider),
+            ],
+            await FiledAsync(session.User, ct));
+    }
+
+    /// <summary>032 spec test 7.</summary>
+    [Fact]
+    public async Task Only_changing_the_category_makes_it_the_persons()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pluggy = new FakePluggy().With(Checking, new Row("a", -50m, "Corrida", Category: "Taxi and ride-hailing"));
+        await using var session = await OwnerAsync(pluggy, ct);
+        await CreateFromAsync(session.User, Checking, ct);
+
+        await RecategoriseAsync(session.User, "a", "Transporte", ct);
+        Assert.Equal([("a", "Transporte", CategorySource.Provider)], await FiledAsync(session.User, ct));
+
+        await RecategoriseAsync(session.User, "a", "Lazer", ct);
+        Assert.Equal([("a", "Lazer", CategorySource.User)], await FiledAsync(session.User, ct));
+    }
+
+    private async Task<List<(string Id, string Category, CategorySource Source)>> FiledAsync(SignedInUser user, CancellationToken ct)
+    {
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, user.Id);
+        var names = await context.Categories.ToDictionaryAsync(category => category.Id, category => category.Name, ct);
+        var rows = await context.Transactions.OrderBy(row => row.ExternalId).ToListAsync(ct);
+        return [.. rows.Select(row => (row.ExternalId!, names[row.CategoryId], row.CategorySource))];
+    }
+
+    /// <summary>The edit form: every field goes, the description changed as well.</summary>
+    private async Task RecategoriseAsync(SignedInUser user, string externalId, string category, CancellationToken ct)
+    {
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, user.Id);
+        var row = await context.Transactions.SingleAsync(entity => entity.ExternalId == externalId, ct);
+        using var response = await user.Client.SendAsync(
+            TransactionsFixtures.Put($"/api/transactions/{row.Id}", new
+            {
+                accountId = row.AccountId,
+                categoryId = (await user.CategoriesAsync(ct))[category].Id,
+                amount = row.Money.Amount,
+                currency = row.Money.Currency,
+                date = row.Date,
+                description = $"{row.Description} editada",
+            }), ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     /// <summary>031 spec test 7, and decision 9's batch left open by 030.</summary>
@@ -256,7 +376,7 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
         await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
         var file = ImportFixtures.ABatch(session.User.Id, checking.Id);
         var left = ImportFixtures.ABatch(session.User.Id, card.Id);
-        left.Source = Finance.Api.Domain.Import.ImportSource.Pluggy;
+        left.Source = ImportSource.Pluggy;
         context.AddRange(file, left);
         await context.SaveChangesAsync(ct);
         pluggy.Rows["bank-1"].Add(new Row("a", -5m));
