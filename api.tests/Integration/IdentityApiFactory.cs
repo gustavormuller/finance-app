@@ -155,6 +155,7 @@ internal sealed class IdentityApiFactory(
                 // The developer's user secrets may hold the real bank connection (030): no
                 // test reaches it unless it brings its own.
                 ["Pluggy:ClientSecret"] = "",
+                ["Binance:SecretKey"] = "",
             }).AddInMemoryCollection(settings ?? new Dictionary<string, string?>()));
 
         builder.ConfigureServices(services =>

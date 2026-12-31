@@ -42,6 +42,9 @@ public sealed class Movement : IUserOwned
 
     public string? Notes { get; set; }
 
+    /// <summary>The order it was imported from (034); null when typed in.</summary>
+    public string? ExternalId { get; set; }
+
     /// <summary>Orders two movements on the same day (007, validation rules).</summary>
     public DateTimeOffset CreatedAt { get; set; }
 }

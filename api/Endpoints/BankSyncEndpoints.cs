@@ -23,19 +23,10 @@ public static class BankSyncEndpoints
         // First the list, checked on every request: a session outlives a change to it, and
         // this key reads one person's bank whoever is signed in (030, decision 3).
         sync.AddEndpointFilter(async (context, next) =>
-        {
-            var services = context.HttpContext.RequestServices;
-            var userId = services.GetRequiredService<ICurrentUser>().Id;
-            var email = await services.GetRequiredService<AppDbContext>().Users
-                .Where(user => user.Id == userId)
-                .Select(user => user.Email)
-                .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
-
-            return services.GetRequiredService<IOptions<PluggyOptions>>().Value.IsConfigured
-                && services.GetRequiredService<AllowedEmails>().Lists(email)
+            context.HttpContext.RequestServices.GetRequiredService<IOptions<PluggyOptions>>().Value.IsConfigured
+                && await IsListedAsync(context.HttpContext)
                 ? await next(context)
-                : Results.NotFound();
-        });
+                : Results.NotFound());
 
         sync.AddEndpointFilter(async (context, next) =>
         {
@@ -65,6 +56,18 @@ public static class BankSyncEndpoints
         sync.MapPut("/accounts/{externalId}/link", LinkAsync);
 
         return routes;
+    }
+
+    /// <summary>Whether the signed-in user's address is on the list now (030, decision 3).</summary>
+    internal static async Task<bool> IsListedAsync(HttpContext context)
+    {
+        var userId = context.RequestServices.GetRequiredService<ICurrentUser>().Id;
+        var email = await context.RequestServices.GetRequiredService<AppDbContext>().Users
+            .Where(user => user.Id == userId)
+            .Select(user => user.Email)
+            .SingleOrDefaultAsync(context.RequestAborted);
+
+        return context.RequestServices.GetRequiredService<AllowedEmails>().Lists(email);
     }
 
     private static async Task<IResult> LinkAsync(

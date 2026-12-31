@@ -9,6 +9,7 @@ const SYNCING_SPECS = [
   /returns\.spec\.ts/,
   /compare\.spec\.ts/,
   /yahoo\.spec\.ts/,
+  /binance\.spec\.ts/,
 ];
 
 export default defineConfig({
@@ -22,7 +23,7 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   // A manual sync is refused (429) while another is running, and the market-data,
-  // investments, returns, compare and yahoo specs all trigger one. Test 26 asserts the 202, so the
+  // investments, returns, compare, yahoo and binance specs all trigger one. Test 26 asserts the 202, so the
   // syncing specs run one project after another, in that order. Every other spec runs alongside.
   projects: [
     {
@@ -57,6 +58,12 @@ export default defineConfig({
       name: 'yahoo',
       testMatch: /yahoo\.spec\.ts/,
       dependencies: ['compare'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'binance',
+      testMatch: /binance\.spec\.ts/,
+      dependencies: ['yahoo'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],
