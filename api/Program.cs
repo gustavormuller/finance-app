@@ -59,6 +59,7 @@ builder.Services.AddMarketDataSync();
 // 007's snapshot rebuild, run by every movement write, POST /rebuild and after the sync.
 builder.Services.AddScoped<SnapshotRebuild>();
 builder.Services.AddScoped<PositionQueries>();
+builder.Services.AddScoped<BankInvestments>();
 builder.Services.AddScoped<MovementCommands>();
 
 // 008's returns: the benchmarks they compare with, and the reads behind /api/returns.

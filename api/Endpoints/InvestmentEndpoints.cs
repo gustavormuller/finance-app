@@ -66,6 +66,10 @@ public static class InvestmentEndpoints
         investments.MapGet("/assets", async (PositionQueries positions, CancellationToken cancellationToken) =>
             Results.Ok(await positions.ListAsync(cancellationToken)));
 
+        // Held at the linked banks and read from them (033); empty for anyone with none.
+        investments.MapGet("/bank", async (BankInvestments banks, CancellationToken cancellationToken) =>
+            Results.Ok(await banks.ListAsync(cancellationToken)));
+
         investments.MapPost("/assets", async (
             AddAssetRequest request,
             AppDbContext database,

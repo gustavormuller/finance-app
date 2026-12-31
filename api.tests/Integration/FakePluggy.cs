@@ -33,6 +33,26 @@ internal sealed class FakePluggy : HttpMessageHandler
 
     public sealed record CardMetadata(int TotalInstallments, string? BillPostDate);
 
+    public sealed record Investment(
+        string Id, string ItemId, decimal Balance, decimal? AmountOriginal = null, string Type = "FIXED_INCOME",
+        string? PurchaseDate = null, string? DueDate = null)
+    {
+        public string Name => "CDB - BANCO AZUL S.A.";
+
+        public string Subtype => "CDB";
+
+        public string CurrencyCode => "BRL";
+
+        public decimal Rate => 120m;
+
+        public string RateType => "CDI";
+    }
+
+    /// <summary>One a page.</summary>
+    public List<Investment> Investments { get; } = [];
+
+    public bool InvestmentsBroken { get; set; }
+
     public List<Account> Accounts { get; } = [];
 
     public Dictionary<string, List<Row>> Rows { get; } = [];
@@ -100,6 +120,15 @@ internal sealed class FakePluggy : HttpMessageHandler
         if (path.StartsWith("/items/", StringComparison.Ordinal))
         {
             return Answer(HttpStatusCode.OK, new { id, lastUpdatedAt = "2026-03-11T09:00:00.000Z" });
+        }
+
+        if (path == "/investments")
+        {
+            var held = Investments.Where(each => each.ItemId == id).ToList();
+            var page = int.Parse(query["page"]!, System.Globalization.CultureInfo.InvariantCulture);
+            return InvestmentsBroken
+                ? Answer(HttpStatusCode.InternalServerError, new { })
+                : Answer(HttpStatusCode.OK, new { results = held.Skip(page - 1).Take(1), totalPages = held.Count });
         }
 
         if (path == "/accounts")

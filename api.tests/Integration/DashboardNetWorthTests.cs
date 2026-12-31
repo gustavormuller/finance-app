@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
 using Finance.Api.Application.Dashboard;
+using Finance.Api.Domain.Investments;
 using Finance.Api.Domain.Transactions;
 using Npgsql;
 using static Finance.Api.Tests.Integration.DashboardFixtures;
@@ -107,6 +108,49 @@ public sealed class DashboardNetWorthTests(PostgresFixture postgres)
 
         Assert.Equal(summary!.Total, series![^1].Accounts);
         Assert.Equal(invested.GetProperty("totalBrl").GetDecimal(), series[^1].Investments);
+    }
+
+    /// <summary>033 spec test 5.</summary>
+    [Fact]
+    public async Task What_the_banks_hold_counts_at_its_reading_and_before_the_first_one_at_what_was_put_in()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new IdentityApiFactory(postgres.ConnectionString);
+        var user = await factory.SignInNewUserAsync("net-worth-banks", ct);
+        var other = await factory.SignInNewUserAsync("net-worth-banks-other", ct);
+        var first = ThisMonth.AddMonths(-3);
+
+        BankInvestmentDaily Reading(Guid userId, string id, DateOnly date, decimal value, DateOnly bought) => new()
+        {
+            UserId = userId, ExternalId = id, Date = date, Bank = "Azul", Name = "CDB", PurchaseDate = bought, Invested = 100m, Value = value,
+        };
+
+        await using (var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, user.Id))
+        {
+            var account = await context.AddAccountAsync(user.Id, "Itaú", openingBalance: 500m);
+            await context.AddTransactionAsync(account, await context.AddCategoryAsync(user.Id, "Mercado"), -1m, first);
+
+            var read = ThisMonth.AddMonths(-1).AddDays(3);
+            context.AddRange(
+                Reading(user.Id, "kept", read, 110m, first.AddMonths(1).AddDays(9)),
+                Reading(user.Id, "kept", ThisMonth, 111m, first.AddMonths(1).AddDays(9)),
+                Reading(user.Id, "withdrawn", read, 105m, read),
+                Reading(user.Id, "withdrawn", ThisMonth, 0m, read),
+                // First seen after the bank's first reading: the same money under a new id, perhaps.
+                Reading(user.Id, "later", ThisMonth, 50m, first));
+            await context.SaveChangesAsync(ct);
+        }
+
+        await using (var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, other.Id))
+        {
+            context.Add(Reading(other.Id, "theirs", ThisMonth, 9_999m, first));
+            await context.SaveChangesAsync(ct);
+        }
+
+        var series = await user.Client.GetFromJsonAsync<List<NetWorthItem>>("/api/dashboard/net-worth", ct);
+
+        Assert.Equal([0m, 100m, 215m, 161m], series!.Select(point => point.Investments));
+        Assert.Equal([499m, 599m, 714m, 660m], series!.Select(point => point.Total));
     }
 
     /// <summary>

@@ -16,6 +16,11 @@ export function usePortfolioSummary() {
   return useQuery({ queryKey: [...INVESTMENTS, 'summary'], queryFn: api.portfolioSummary });
 }
 
+/** What the linked banks hold (033). */
+export function useBankInvestments() {
+  return useQuery({ queryKey: [...INVESTMENTS, 'bank'], queryFn: api.bankInvestments });
+}
+
 export function useMovements(assetId: string) {
   return useQuery({ queryKey: [...INVESTMENTS, 'movements', assetId], queryFn: () => api.listMovements(assetId) });
 }

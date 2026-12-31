@@ -307,7 +307,7 @@ export interface CategoryTotal {
 
 /**
  * What was owned at the end of a month — the summary's accounts as they stood that
- * day, plus the portfolio's value. The current month is month-to-date.
+ * day, plus the portfolio's value and what the linked banks hold. The current month is month-to-date.
  */
 export interface NetWorthPoint {
   /** `YYYY-MM`. */
@@ -316,6 +316,26 @@ export interface NetWorthPoint {
   investments: number;
   /** `accounts + investments`. */
   total: number;
+}
+
+/** Fixed income at a linked bank, as the bank reported it on `date` (033). Values net of taxes. */
+export interface BankInvestment {
+  id: string;
+  bank: string;
+  name: string;
+  /** In the terms of `rateType`: 120 of `CDI` is 120% of the CDI. */
+  rate: number | null;
+  rateType: string | null;
+  dueDate: string | null;
+  invested: number | null;
+  value: number;
+  gain: number | null;
+  date: string;
+}
+
+export interface BankInvestments {
+  total: number;
+  investments: BankInvestment[];
 }
 
 /** The kinds the breakdown accepts; a Transfer is neither and the API refuses it. */
@@ -924,6 +944,8 @@ export const api = {
   listPositions: () => request<Position[]>('/api/investments/assets'),
 
   portfolioSummary: () => request<PortfolioSummary>('/api/investments/summary'),
+
+  bankInvestments: () => request<BankInvestments>('/api/investments/bank'),
 
   addAsset: (input: AddAssetInput) =>
     request<Position>('/api/investments/assets', { method: 'POST', body: JSON.stringify(input) }),

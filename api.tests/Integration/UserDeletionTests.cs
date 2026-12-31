@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
+using Finance.Api.Domain.Investments;
 using Finance.Api.Domain;
 using Finance.Api.Domain.Ai;
 using Finance.Api.Domain.Import;
@@ -223,6 +224,7 @@ public sealed class UserDeletionTests(PostgresFixture postgres)
         context.Add(asset);
         context.Add(InvestmentsPersistenceTests.ABuy(asset));
         context.Add(InvestmentsPersistenceTests.ADailyRow(asset, new DateOnly(2026, 9, 1)));
+        context.Add(new BankInvestmentDaily { UserId = userId, ExternalId = "033", Bank = "Azul", Name = "CDB", Date = new DateOnly(2026, 9, 1), Value = 1m });
 
         context.Add(AiPersistenceTests.AUsage(userId));
         var analysis = AiPersistenceTests.AnAnalysis(userId, "2026-08");

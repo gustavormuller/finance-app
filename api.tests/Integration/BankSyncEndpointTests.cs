@@ -452,6 +452,78 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
         Assert.Equal("a", (await context.Transactions.SingleAsync(ct)).ExternalId);
     }
 
+    private sealed record Held(decimal Total, List<HeldItem> Investments);
+
+    private sealed record HeldItem(
+        string Id, string Bank, string Name, decimal? Rate, string? RateType, DateOnly? DueDate, decimal? Invested, decimal Value, decimal? Gain);
+
+    private static async Task<Held> HeldAsync(SignedInUser user, CancellationToken ct) =>
+        (await user.Client.GetFromJsonAsync<Held>("/api/investments/bank", ct))!;
+
+    /// <summary>033 spec tests 1, 2 and 4.</summary>
+    [Fact]
+    public async Task What_the_bank_holds_is_read_with_the_accounts_and_a_withdrawn_one_leaves_the_list()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pluggy = new FakePluggy().With(Checking);
+        pluggy.Investments.AddRange(
+        [
+            new Investment("small", "item-azul", 10.10m, 10m),
+            new Investment("withdrawn", "item-azul", 0m, 0m),
+            new Investment("share", "item-azul", 99m, 90m, Type: "EQUITY"),
+            new Investment("big", "item-azul", 1_050.255m, 1_000m, DueDate: "2028-12-21T03:00:00.000Z"),
+        ]);
+        await using var session = await OwnerAsync(pluggy, ct);
+        Assert.Empty((await HeldAsync(session.User, ct)).Investments);
+        await CreateFromAsync(session.User, Checking, ct);
+
+        var held = await HeldAsync(session.User, ct);
+        Assert.Equal(1_060.36m, held.Total);
+        Assert.Equal(
+            [
+                new HeldItem("big", "Banco Azul", "CDB", 120m, "CDI", new DateOnly(2028, 12, 21), 1_000m, 1_050.26m, 50.26m),
+                new HeldItem("small", "Banco Azul", "CDB", 120m, "CDI", null, 10m, 10.10m, 0.10m),
+            ],
+            held.Investments);
+
+        // Yesterday's reading stays; today's is replaced, and the one gone is worth zero.
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
+        await context.BankInvestmentDaily.ExecuteUpdateAsync(set => set.SetProperty(row => row.Date, row => row.Date.AddDays(-1)), ct);
+        pluggy.Investments.RemoveAll(each => each.Id == "big");
+        await SyncAsync(session.User, ct);
+        await SyncAsync(session.User, ct);
+
+        Assert.Equal("small", Assert.Single((await HeldAsync(session.User, ct)).Investments).Id);
+        Assert.Equal(
+            [("big", 0m), ("big", 1_050.26m), ("small", 10.10m), ("small", 10.10m)],
+            (await context.BankInvestmentDaily.ToListAsync(ct)).Select(row => (row.ExternalId, row.Value)).Order());
+
+        pluggy.InvestmentsBroken = true;
+        pluggy.Rows["bank-1"].Add(new Row("a", -5m));
+        var synced = Assert.Single(await SyncAsync(session.User, ct));
+        Assert.Equal((1, null), (synced.Added, synced.Problem));
+        Assert.Equal(10.10m, (await HeldAsync(session.User, ct)).Total);
+    }
+
+    /// <summary>033 spec test 3.</summary>
+    [Fact]
+    public async Task Investments_reach_only_the_user_with_an_account_at_that_bank()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var elsewhere = new Account("bank-2", "item-verde", "BANK", "Conta Verde", 1m);
+        var pluggy = new FakePluggy().With(Checking).With(elsewhere);
+        pluggy.Investments.Add(new Investment("azul", "item-azul", 10m, 10m));
+        await using var factory = new IdentityApiFactory(
+            postgres.ConnectionString, services: pluggy.Install, settings: Settings("@example.com"));
+        var owner = await factory.SignInNewUserAsync("held-owner", ct);
+        var other = await factory.SignInNewUserAsync("held-other", ct);
+        await CreateFromAsync(owner, Checking, ct);
+        await CreateFromAsync(other, elsewhere, ct);
+
+        Assert.Single((await HeldAsync(owner, ct)).Investments);
+        Assert.Empty((await HeldAsync(other, ct)).Investments);
+    }
+
     /// <summary>030 spec test 14.</summary>
     [Fact]
     public async Task An_expired_key_says_so_and_the_secret_reaches_neither_the_answer_nor_the_log()

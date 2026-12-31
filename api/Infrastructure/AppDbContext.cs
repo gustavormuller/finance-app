@@ -68,6 +68,8 @@ public class AppDbContext(DbContextOptions options, ICurrentUser currentUser)
 
     public DbSet<PortfolioDaily> PortfolioDaily => Set<PortfolioDaily>();
 
+    public DbSet<BankInvestmentDaily> BankInvestmentDaily => Set<BankInvestmentDaily>();
+
     public DbSet<AiUsage> AiUsage => Set<AiUsage>();
 
     public DbSet<AiAnalysis> AiAnalyses => Set<AiAnalysis>();

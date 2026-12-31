@@ -12,6 +12,13 @@ public sealed record BankAccount(string Id, string Name, bool IsCard, string? Nu
 /// <summary>A connected bank, when Pluggy last read it, and its accounts.</summary>
 public sealed record BankConnection(DateTimeOffset? ReadAt, IReadOnlyList<BankAccount> Accounts);
 
+/// <summary>An investment at the bank (033).</summary>
+/// <param name="Balance">Net of taxes; zero once withdrawn.</param>
+/// <param name="Invested">What was put in and is still there.</param>
+public sealed record BankInvestment(
+    string Id, bool FixedIncome, string Name, string Currency, decimal Balance, decimal? Invested,
+    decimal? Rate, string? RateType, DateTimeOffset? PurchasedAt, DateTimeOffset? DueAt);
+
 /// <summary>Why Pluggy gave no answer. The message is for the log and names no credential.</summary>
 /// <param name="keyRefused">The credentials themselves were refused, which is what an expired pair gets.</param>
 public sealed class PluggyException(string message, bool keyRefused = false, Exception? inner = null)
@@ -47,6 +54,12 @@ public sealed class PluggyClient(HttpClient http, IOptions<PluggyOptions> option
         string Id, string Type, string Name, string? MarketingName, string? Number, string CurrencyCode, decimal Balance);
 
     private sealed record AccountsResponse(IReadOnlyList<AccountResponse> Results);
+
+    private sealed record InvestmentResponse(
+        string Id, string Type, string? Subtype, string Name, string CurrencyCode, decimal Balance, decimal? AmountOriginal,
+        decimal? Rate, string? RateType, DateTimeOffset? PurchaseDate, DateTimeOffset? DueDate);
+
+    private sealed record InvestmentsResponse(IReadOnlyList<InvestmentResponse> Results, int TotalPages);
 
     private sealed record TransactionResponse(
         string Id,
@@ -99,6 +112,29 @@ public sealed class PluggyClient(HttpClient http, IOptions<PluggyOptions> option
         }
 
         return rows;
+    }
+
+    /// <summary>Every investment of the connection, the withdrawn ones included.</summary>
+    public async Task<IReadOnlyList<BankInvestment>> GetInvestmentsAsync(string itemId, CancellationToken ct)
+    {
+        var investments = new List<BankInvestment>();
+
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            var read = await GetAsync<InvestmentsResponse>(
+                $"investments?itemId={Uri.EscapeDataString(itemId)}&pageSize=500&page={page}", ct);
+
+            investments.AddRange(read.Results.Select(each => new BankInvestment(
+                each.Id, each.Type == "FIXED_INCOME", each.Subtype ?? each.Name, each.CurrencyCode, each.Balance,
+                each.AmountOriginal, each.Rate, each.RateType, each.PurchaseDate, each.DueDate)));
+
+            if (page >= read.TotalPages)
+            {
+                return investments;
+            }
+        }
+
+        throw new PluggyException($"Pluggy sent more than {MaxPages} pages of investments.");
     }
 
     private static BankTransaction Describe(TransactionResponse row)
