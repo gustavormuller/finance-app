@@ -54,24 +54,33 @@ public sealed class BankSyncJob(
 
         foreach (var user in users.Where(user => allowed.Lists(user.Email)))
         {
-            if (binance.Value.IsConfigured)
+            try
             {
-                await ImportAsync(user.Id, stoppingToken);
+                if (options.Value.IsConfigured)
+                {
+                    await ReadBanksAsync(user.Id, stoppingToken);
+                }
             }
-
-            if (!options.Value.IsConfigured)
+            finally
             {
-                continue;
+                // After the banks, whose new rows may be deposits there (035).
+                if (binance.Value.IsConfigured)
+                {
+                    await ImportAsync(user.Id, stoppingToken);
+                }
             }
-
-            await using var scope = scopes.CreateAsyncScope();
-            scope.ServiceProvider.GetRequiredService<ActingUser>().ActAs(user.Id);
-            var results = await scope.ServiceProvider.GetRequiredService<Application.BankSync>().SyncAsync(user.Id, stoppingToken);
-
-            logger.LogInformation(
-                "Bank sync: {Accounts} accounts, {Added} rows added, {Removed} removed, {Problems} with a problem.",
-                results.Count, results.Sum(each => each.Added), results.Sum(each => each.Removed), results.Count(each => each.Problem is not null));
         }
+    }
+
+    private async Task ReadBanksAsync(Guid userId, CancellationToken stoppingToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ActingUser>().ActAs(userId);
+        var results = await scope.ServiceProvider.GetRequiredService<Application.BankSync>().SyncAsync(userId, stoppingToken);
+
+        logger.LogInformation(
+            "Bank sync: {Accounts} accounts, {Added} rows added, {Removed} removed, {Problems} with a problem.",
+            results.Count, results.Sum(each => each.Added), results.Sum(each => each.Removed), results.Count(each => each.Problem is not null));
     }
 
     /// <summary>In a scope of its own: a failure here leaves the banks to be read.</summary>

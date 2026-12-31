@@ -57,6 +57,14 @@ public static class BankCategories
             "Wire transfer fees and ATM fees", "Credit card fees", "Late payment and overdraft costs", "Interests charged",
         ]));
 
+    private static readonly HashSet<string> Investments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Investments", "Automatic investment", "Fixed income", "Mutual funds", "Variable income",
+    };
+
+    /// <summary>Money the bank says went into, or came out of, something it holds itself.</summary>
+    public static bool IsInvestment(string? bankCategory) => bankCategory is not null && Investments.Contains(bankCategory);
+
     /// <summary>The app's names the table uses.</summary>
     public static IEnumerable<string> Targets => Names.Values.Distinct();
 

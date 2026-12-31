@@ -975,12 +975,13 @@ Portfolio value per day is expensive to compute on demand and mandatory for TWR.
 Editing an old movement triggers `rebuild-snapshots-from(date)`.
 *Consequence:* the table can be truncated and rebuilt at any time without loss.
 
-### ADR-012 — Cascading categorization with AI on the last rung *(amended in 030 and 032)*
+### ADR-012 — Cascading categorization with AI on the last rung *(amended in 030, 032 and 035)*
 User rule → normalized description history → AI. ~90% stops before the AI.
 It is the cascade, not the batching, that keeps the AI cost negligible.
 *Requires:* description normalization (stripping digits, dates, IDs) for rung 2 to work.
 **Amendment (030).** One rung more, between history and AI: when the bank connection says a row is the owner's own money moving (between their accounts, a card bill, into or out of an investment), it suggests Transferência. History still wins. Every other category the bank sends is stored on the row and used for nothing yet.
 **Amendment (032).** Every category the bank sends that says what the money was for files the row, through a fixed table (`BankCategories`). It loses only to a category the person chose for that description, and beats history nobody chose. `Transactions.CategorySource` keeps who chose; only the person's choices are labels for the evals (029).
+**Amendment (035).** An exchange that lists its own deposits outranks what the bank calls them: the matching row is a transfer. A person's choice still wins.
 
 ### ADR-013 — LGPD enters the roadmap before public release
 With users outside the known circle, the project becomes the controller of third-party financial data. A privacy policy, a legal basis and working account deletion stop being optional.

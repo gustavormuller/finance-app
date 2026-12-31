@@ -1,6 +1,8 @@
 ﻿using Finance.Api.Application.MarketData;
+using Finance.Api.Domain.Import;
 using Finance.Api.Domain.Investments;
 using Finance.Api.Domain.MarketData;
+using Finance.Api.Domain.Transactions;
 using Finance.Api.Infrastructure;
 using Finance.Api.Infrastructure.Binance;
 using Finance.Api.Infrastructure.Jobs;
@@ -20,7 +22,8 @@ public sealed class BinanceImport(
     IPriceProviderRegistry prices,
     SnapshotRebuild rebuild,
     ManualMarketDataSync marketData,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<BinanceImport> logger)
 {
     private const string Brl = "BRL";
 
@@ -28,6 +31,9 @@ public sealed class BinanceImport(
 
     /// <summary>In BRL; less than this is what a sale or a fee left behind.</summary>
     private const decimal Leftover = 10m;
+
+    /// <summary>In BRL; a deposit under this is too easily an ordinary purchase (035, decision 3).</summary>
+    private const decimal SmallTransfer = 100m;
 
     /// <summary>The job and the button never overlap: there is one process (ADR-004).</summary>
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
@@ -66,6 +72,15 @@ public sealed class BinanceImport(
                 results.Add(await ImportAsync(userId, coin, balances.GetValueOrDefault(coin), last, ct));
             }
 
+            try
+            {
+                await RefileTransfersAsync(ct);
+            }
+            catch (BinanceException failure)
+            {
+                logger.LogWarning(failure, "The deposits at Binance could not be read");
+            }
+
             // Refused within ten minutes of another run; the job asks again, and the nightly sync loads it anyway.
             if (await database.Assets.AnyAsync(
                 asset => database.MarketAssets.Any(market => market.Id == asset.MarketAssetId
@@ -80,6 +95,40 @@ public sealed class BinanceImport(
         {
             OneAtATime.Release();
         }
+    }
+
+    /// <summary>The bank's rows of what went to Binance or came back are the owner's own money (035).</summary>
+    private async Task RefileTransfersAsync(CancellationToken ct)
+    {
+        var linked = database.Transactions.Where(row => row.ExternalId != null && row.Money.Currency == Brl);
+        var transfer = await database.Categories
+            .Where(category => category.ParentId == null && category.Name == DefaultCategories.TransferName)
+            .Select(category => (Guid?)category.Id)
+            .SingleOrDefaultAsync(ct);
+
+        if (transfer is null || await linked.MinAsync(row => (DateOnly?)row.Date, ct) is not { } first)
+        {
+            return;
+        }
+
+        var transfers = (await binance.GetTransfersAsync(first.AddDays(-OwnMoney.DaysApart), ct))
+            .Where(each => Math.Abs(each.Amount) >= SmallTransfer)
+            .ToList();
+        var amounts = transfers.Select(each => each.Amount).Distinct().ToList();
+        var rows = await linked
+            .Where(row => amounts.Contains(row.Money.Amount))
+            .Select(row => new { row.Id, row.Date, row.Money.Amount, row.ProviderCategory })
+            .ToListAsync(ct);
+
+        var matched = OwnMoney.Match(
+            transfers,
+            rows.Where(row => !BankCategories.IsInvestment(row.ProviderCategory)).Select(row => new BankRow(row.Id, row.Date, row.Amount)));
+
+        await database.Transactions
+            .Where(row => matched.Contains(row.Id) && row.CategorySource != CategorySource.User && row.CategoryId != transfer)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(row => row.CategoryId, transfer.Value)
+                .SetProperty(row => row.CategorySource, CategorySource.Provider), ct);
     }
 
     private async Task<BinanceCoinResult> ImportAsync(

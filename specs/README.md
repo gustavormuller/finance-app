@@ -54,6 +54,7 @@ Each spec contains:
 | 032 | bank-categories | the bank's own category files the row, and who chose it is kept |
 | 033 | bank-investments | the fixed income behind the cofrinhos, in Investimentos and the net worth |
 | 034 | binance-import | purchases on Binance become movements, by a read-only key |
+| 035 | binance-deposits | a Pix that deposits at Binance is a transfer, not spending |
 
 One number per session set. If a feature needs more than three sessions, it was scoped
 too large — split it.
