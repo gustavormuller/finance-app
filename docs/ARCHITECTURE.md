@@ -829,6 +829,7 @@ Pluggy__ClientId=                    # the owner's bank connection (030); empty 
 Pluggy__ClientSecret=
 Pluggy__Items__<bank name>=          # one line per connected bank: its Pluggy item id
 Pluggy__SalaryBanks__<bank name>=    # ISPB of a bank that is not linked and only brings the salary (036)
+Pluggy__Companies__<name>=           # CNPJ of the owner's company: its Pix are "Empresa (PJ)" (040)
 Binance__ApiKey=                     # the owner's Binance account (034), a key that can only read; empty turns it off
 Binance__SecretKey=
 DataProtection__KeyPath=/keys        # persistent volume, otherwise cookies invalidate on every deploy
@@ -977,7 +978,7 @@ Portfolio value per day is expensive to compute on demand and mandatory for TWR.
 Editing an old movement triggers `rebuild-snapshots-from(date)`.
 *Consequence:* the table can be truncated and rebuilt at any time without loss.
 
-### ADR-012 — Cascading categorization with AI on the last rung *(amended in 030, 032, 035 and 036)*
+### ADR-012 — Cascading categorization with AI on the last rung *(amended in 030, 032, 035, 036 and 040)*
 User rule → normalized description history → AI. ~90% stops before the AI.
 It is the cascade, not the batching, that keeps the AI cost negligible.
 *Requires:* description normalization (stripping digits, dates, IDs) for rung 2 to work.
@@ -985,6 +986,7 @@ It is the cascade, not the batching, that keeps the AI cost negligible.
 **Amendment (032).** Every category the bank sends that says what the money was for files the row, through a fixed table (`BankCategories`). It loses only to a category the person chose for that description, and beats history nobody chose. `Transactions.CategorySource` keeps who chose; only the person's choices are labels for the evals (029).
 **Amendment (035).** An exchange that lists its own deposits outranks what the bank calls them: the matching row is a transfer. A person's choice still wins.
 **Amendment (036).** Two more facts outrank what the bank calls a row: money out that a linked card received as the payment of its bill is a transfer, and a Pix from the owner at a bank listed in `Pluggy:SalaryBanks` is salary. A person's choice still wins.
+**Amendment (040).** Money in is told apart the same way, before income is assumed: a card's refund goes to the expense it gives back, a small Pix from a person is a reimbursement, savings coming back are a transfer, and the owner's company (`Pluggy:Companies`) has its own income category. An expense category therefore holds positive amounts, and its total is what was spent less what came back.
 
 ### ADR-013 — LGPD enters the roadmap before public release
 With users outside the known circle, the project becomes the controller of third-party financial data. A privacy policy, a legal basis and working account deletion stop being optional.

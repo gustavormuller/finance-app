@@ -34,7 +34,7 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
         public ValueTask DisposeAsync() => Factory.DisposeAsync();
     }
 
-    private async Task<Session> OwnerAsync(FakePluggy pluggy, CancellationToken ct, ILoggerProvider? logs = null, string? salaryBank = null)
+    private async Task<Session> OwnerAsync(FakePluggy pluggy, CancellationToken ct, ILoggerProvider? logs = null, string? salaryBank = null, string? company = null)
     {
         var email = $"owner-{Guid.NewGuid():N}@example.com";
         var factory = new IdentityApiFactory(
@@ -47,7 +47,11 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
                     services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(logs));
                 }
             },
-            settings: new Dictionary<string, string?>(Settings(email)) { ["Pluggy:SalaryBanks:Banco Cinza"] = salaryBank ?? "" });
+            settings: new Dictionary<string, string?>(Settings(email)) 
+            {
+                ["Pluggy:SalaryBanks:Banco Cinza"] = salaryBank ?? "",
+                ["Pluggy:Companies:Minha Empresa"] = company ?? "",
+            });
         var client = await factory.CreateSignedInClientAsync(email, "Owner", ct);
         var me = await client.GetFromJsonAsync<TransactionsFixtures.Created>("/api/auth/me", ct);
 
@@ -418,6 +422,80 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
         await CreateFromAsync(session.User, Checking, ct);
 
         Assert.Equal([("a", "Transferência", CategorySource.Provider)], await FiledAsync(session.User, ct));
+    }
+
+    /// <summary>040 spec tests 7 and 8.</summary>
+    [Fact]
+    public async Task Money_in_is_filed_by_what_it_is_and_a_refund_lowers_the_months_expenses()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string pix = "Transfer - PIX", back = "Devolução de recebimento via PIX", savings = "Resgate na carteira Cofrinho";
+        var pluggy = new FakePluggy()
+            .With(
+                Checking,
+                new Row("a-company", 9_000m, "PIX recebido", Category: pix, PaymentData: PixBy("CNPJ", "11222333000144")),
+                new Row("b-friend", 40m, "PIX recebido", Category: pix, PaymentData: PixBy("CPF", "12345678900")),
+                new Row("c-gift", 1_000m, "PIX recebido", Category: pix, PaymentData: PixBy("CPF", "12345678900")),
+                new Row("d-savings", 700m, savings, Category: "Proceeds interests and dividends"),
+                new Row("e-cashback", 90m, savings, Category: "Proceeds interests and dividends"),
+                new Row("f-topup", 80m, "Recarga em carteira via Cartão de Crédito", Category: "Telecommunications"),
+                new Row("g-bought", -300m, "PIX enviado Loja", Category: "Shopping"),
+                new Row("h-sent-back", 300m, back, Category: "Third party transfer - PIX"),
+                new Row("i-sent-back", 7m, back, Category: "Third party transfer - PIX"))
+            .With(
+                Card,
+                new Row("j-ride", 25m, "Corrida", Category: "Taxi and ride-hailing"),
+                new Row("k-ride-back", -25m, "Estorno", Category: "Transfers"),
+                new Row("l-shop-back", -60m, "Devolução", Category: "Shopping"),
+                new Row("m-bill", -100m, "Pagamento", Category: "Credit card payment"),
+                new Row("n-credit", -5m, "Crédito", Category: "Cashback"));
+        await using var session = await OwnerAsync(pluggy, ct, company: "11.222.333/0001-44");
+        await CreateFromAsync(session.User, Checking, ct);
+        await CreateFromAsync(session.User, Card, ct);
+
+        string[] expected =
+        [
+            "Empresa (PJ)", "Reembolsos", "Outras receitas", "Transferência", "Rendimentos", "Outros", "Compras", "Compras", "Outros",
+            "Transporte", "Transporte", "Compras", "Transferência", "Outros",
+        ];
+        Assert.Equal(expected, (await FiledAsync(session.User, ct)).Select(row => row.Category));
+
+        var month = (await session.User.Client.GetFromJsonAsync<MonthSummary>("/api/dashboard/summary?month=2026-03", ct))!.Month;
+        Assert.Equal((10_090m, 192m), (month.Income, month.Expense));
+
+        // As a sync before 040 filed them; the person's own choice stays.
+        await RecategoriseAsync(session.User, "b-friend", "Lazer", ct);
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
+        var other = (await session.User.CategoriesAsync(ct))["Outras receitas"].Id;
+        await context.Transactions
+            .Where(row => row.Money.Amount > 0m && row.CategorySource != CategorySource.User)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.CategoryId, other).SetProperty(row => row.CategorySource, CategorySource.Default), ct);
+        await SyncAsync(session.User, ct);
+
+        expected[1] = "Lazer";
+        // Only the bank's own word files these two, and it is asked once, when the row comes in.
+        (expected[4], expected[12]) = ("Outras receitas", "Outras receitas");
+        Assert.Equal(expected, (await FiledAsync(session.User, ct)).Select(row => row.Category));
+        Assert.Single(await context.Categories.Where(category => category.Name == "Reembolsos").ToListAsync(ct));
+    }
+
+    private sealed record MonthSummary(MonthItem Month);
+
+    private sealed record MonthItem(decimal Income, decimal Expense);
+
+    /// <summary>040 spec test 9.</summary>
+    [Fact]
+    public async Task Without_a_company_its_pix_is_other_income()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pluggy = new FakePluggy().With(
+            Checking,
+            new Row("a", 9_000m, "PIX recebido", Category: "Transfer - PIX", PaymentData: PixBy("CNPJ", "11222333000144")));
+        await using var session = await OwnerAsync(pluggy, ct);
+        await CreateFromAsync(session.User, Checking, ct);
+
+        Assert.Equal([("a", "Outras receitas", CategorySource.Default)], await FiledAsync(session.User, ct));
+        Assert.DoesNotContain("Empresa (PJ)", (await session.User.CategoriesAsync(ct)).Keys);
     }
 
     private async Task<List<(string Id, string Category, CategorySource Source)>> FiledAsync(SignedInUser user, CancellationToken ct)

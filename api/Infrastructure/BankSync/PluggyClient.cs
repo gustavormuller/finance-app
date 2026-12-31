@@ -77,7 +77,9 @@ public sealed class PluggyClient(HttpClient http, IOptions<PluggyOptions> option
 
     private sealed record PaymentData(PaymentParty? Payer);
 
-    private sealed record PaymentParty(string? RoutingNumberISPB);
+    private sealed record PaymentParty(string? RoutingNumberISPB, PartyDocument? DocumentNumber);
+
+    private sealed record PartyDocument(string? Type, string? Value);
 
     private sealed record TransactionsResponse(IReadOnlyList<TransactionResponse> Results, string? Next);
 
@@ -157,7 +159,9 @@ public sealed class PluggyClient(HttpClient http, IOptions<PluggyOptions> option
             row.Category,
             // Checked against the bank's own figure for its instalment limit (spec 031).
             LaterInstalment: pending && row.CreditCardMetadata is { TotalInstallments: > 1, BillPostDate: null },
-            PayerBank: row.PaymentData?.Payer?.RoutingNumberISPB?.Trim());
+            PayerBank: row.PaymentData?.Payer?.RoutingNumberISPB?.Trim(),
+            PayerDocument: row.PaymentData?.Payer?.DocumentNumber?.Value,
+            PayerIsPerson: string.Equals(row.PaymentData?.Payer?.DocumentNumber?.Type, "CPF", StringComparison.OrdinalIgnoreCase));
     }
 
     private static BankAccount Describe(AccountResponse account) => new(

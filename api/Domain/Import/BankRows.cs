@@ -5,6 +5,8 @@ namespace Finance.Api.Domain.Import;
 /// <param name="AmountInAccountCurrency">What the bank converted a foreign purchase to; null when it sent none.</param>
 /// <param name="LaterInstalment">An instalment the card has not charged yet: it falls on a later bill.</param>
 /// <param name="PayerBank">The ISPB of the bank a Pix came from (036).</param>
+/// <param name="PayerDocument">The CPF or CNPJ of who sent a Pix (040). Never stored or logged.</param>
+/// <param name="PayerIsPerson">Whether that is a CPF.</param>
 public sealed record BankTransaction(
     string Id,
     DateTimeOffset Date,
@@ -15,7 +17,9 @@ public sealed record BankTransaction(
     bool Pending,
     string? Category,
     bool LaterInstalment = false,
-    string? PayerBank = null);
+    string? PayerBank = null,
+    string? PayerDocument = null,
+    bool PayerIsPerson = false);
 
 /// <summary>The rows ready for the staging, and what was left out of them.</summary>
 /// <param name="Pending">How many a bank account has not settled yet.</param>
