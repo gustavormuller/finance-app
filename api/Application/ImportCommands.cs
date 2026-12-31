@@ -90,6 +90,7 @@ public sealed class ImportCommands(AppDbContext database)
             ExternalId = row.ExternalId is { } id && usedExternalIds.Add(id) ? id : null,
             NormalizedDescription = row.NormalizedDescription,
             ProviderCategory = row.ProviderCategory,
+            Pending = row.Pending,
         }).ToList();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
@@ -164,6 +165,7 @@ public sealed class ImportCommands(AppDbContext database)
         return new UndoResult(deleted, ImportCommandProblem.None);
     }
 
-    private static string Truncate(string description) =>
+    /// <summary>A description as <see cref="Transaction"/> stores it.</summary>
+    internal static string Truncate(string description) =>
         description.Length <= DescriptionLength ? description : description[..DescriptionLength].TrimEnd();
 }

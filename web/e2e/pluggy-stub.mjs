@@ -11,11 +11,11 @@ const PORT = Number(process.env.PLUGGY_STUB_PORT ?? 5179);
 
 const accounts = [
   { id: 'e2e-conta', type: 'BANK', name: 'Conta Azul', number: '0001/12345-6', currencyCode: 'BRL', balance: 2000 },
-  { id: 'e2e-cartao', type: 'CREDIT', name: 'Cartão Azul', number: '7788', currencyCode: 'BRL', balance: 80.5 },
+  { id: 'e2e-cartao', type: 'CREDIT', name: 'Cartão Azul', number: '7788', currencyCode: 'BRL', balance: 180.5 },
 ];
 
-const row = (id, date, description, amount, category, status = 'POSTED') => ({
-  id, date, description, amount, category, status, currencyCode: 'BRL',
+const row = (id, date, description, amount, category, status = 'POSTED', creditCardMetadata = undefined) => ({
+  id, date, description, amount, category, status, creditCardMetadata, currencyCode: 'BRL',
 });
 
 const rows = {
@@ -26,7 +26,12 @@ const rows = {
     row('c4', '2026-03-12T15:00:00.000Z', 'Padaria Central', -12.5, 'Groceries'),
     row('c5', '2026-03-13T15:00:00.000Z', 'Mercado', -30, 'Groceries', 'PENDING'),
   ],
-  'e2e-cartao': [row('k1', '2026-03-12T15:00:00.000Z', 'Farmácia', 80.5, 'Pharmacy')],
+  // The payment settles a bill from before the history; the last row falls on a later bill (031).
+  'e2e-cartao': [
+    row('k0', '2026-03-01T15:00:00.000Z', 'Pagamento recebido', -500, 'Credit card payment'),
+    row('k1', '2026-03-12T15:00:00.000Z', 'Farmácia', 80.5, 'Pharmacy', 'PENDING'),
+    row('k2', '2026-03-12T15:00:00.000Z', 'Loja de Móveis', 100, 'Shopping', 'PENDING', { installmentNumber: 2, totalInstallments: 2 }),
+  ],
 };
 
 /** Two rows a page, so a sync has to follow the cursor. */

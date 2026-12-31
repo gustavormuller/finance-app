@@ -8,7 +8,7 @@ using static Finance.Api.Tests.Integration.FakePluggy;
 
 namespace Finance.Api.Tests.Integration;
 
-/// <summary>030 spec tests 7 and 9 to 16, against <see cref="FakePluggy"/> and a real PostgreSQL.</summary>
+/// <summary>030 spec tests 7, 9, 10, 13, 14 and 16, and 031's 3 to 9, against <see cref="FakePluggy"/> and a real PostgreSQL.</summary>
 [Collection(nameof(PostgresCollection))]
 public sealed class BankSyncEndpointTests(PostgresFixture postgres)
 {
@@ -25,7 +25,8 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
     private sealed record Linked(Guid Id, string Name, string Type, decimal OpeningBalance);
 
     private sealed record SyncItem(
-        Guid AccountId, string AccountName, Guid? BatchId, int Ready, int Duplicates, int Invalid, int Pending, string? Problem);
+        Guid AccountId, string AccountName, Guid? BatchId, int Added, int Removed, int Invalid, int Pending,
+        decimal LaterInstalments, string? Problem);
 
     private sealed record Session(IdentityApiFactory Factory, SignedInUser User) : IAsyncDisposable
     {
@@ -124,112 +125,211 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
             listed.Accounts);
     }
 
-    /// <summary>030 spec tests 9 and 12: equal rows with their own ids both count, and the balance is the bank's.</summary>
+    private static async Task<decimal> BalanceAsync(SignedInUser user, Guid accountId, CancellationToken ct)
+    {
+        var summary = await user.Client.GetFromJsonAsync<Summary>("/api/dashboard/summary", ct);
+        return summary!.Balances.Single(balance => balance.AccountId == accountId).Balance;
+    }
+
+    private sealed record Summary(List<AccountBalance> Balances);
+
+    private sealed record AccountBalance(Guid AccountId, decimal Balance);
+
+    /// <summary>030 spec test 9 and 031 spec test 3: equal rows with their own ids both count.</summary>
     [Fact]
-    public async Task A_new_account_ends_at_the_banks_balance_and_a_second_sync_brings_nothing()
+    public async Task Linking_brings_the_history_and_a_second_sync_brings_nothing()
     {
         var ct = TestContext.Current.CancellationToken;
         var pluggy = new FakePluggy().With(
             Checking,
             new Row("a", -12.50m), new Row("b", -12.50m), new Row("c", 300.00m, "Pix recebido"), new Row("d", -7m, Status: "PENDING"));
         await using var session = await OwnerAsync(pluggy, ct);
+
         var account = await CreateFromAsync(session.User, Checking, ct);
         Assert.Equal(725.00m, account.OpeningBalance);
+        Assert.Equal(3, (await session.User.ListTransactionsAsync(ct)).Total);
+        Assert.Equal(1_000.00m, await BalanceAsync(session.User, account.Id, ct));
 
-        var first = Assert.Single(await SyncAsync(session.User, ct));
-        Assert.Equal((account.Id, 3, 0, 0, 1, null), (first.AccountId, first.Ready, first.Duplicates, first.Invalid, first.Pending, first.Problem));
-        var batch = await session.User.GetBatchAsync(first.BatchId!.Value, ct);
-        Assert.Equal("Pluggy", batch.Batch.Source);
-        await session.User.CommitAsync(first.BatchId.Value, ct);
+        Assert.Equal(
+            new SyncItem(account.Id, "Conta Azul", null, 0, 0, 0, 1, 0m, null),
+            Assert.Single(await SyncAsync(session.User, ct)));
 
-        var transactions = await session.User.ListTransactionsAsync(ct);
-        Assert.Equal(1_000.00m, account.OpeningBalance + transactions.Items.Sum(item => item.Amount));
-
-        var second = Assert.Single(await SyncAsync(session.User, ct));
-        Assert.Equal((null, 0, 3, 1), (second.BatchId, second.Ready, second.Duplicates, second.Pending));
-
-        // Only what is new is put in front of the person, not the year around it.
+        // The balance is the bank's, whatever the new row adds up to.
         pluggy.Rows["bank-1"].Add(new Row("e", -1.00m));
-        var third = Assert.Single(await SyncAsync(session.User, ct));
-        Assert.Equal((1, 3), (third.Ready, third.Duplicates));
-        Assert.Equal("e", Assert.Single((await session.User.GetBatchAsync(third.BatchId!.Value, ct)).Rows.Items).ExternalId);
+        Assert.Equal(1, Assert.Single(await SyncAsync(session.User, ct)).Added);
+        Assert.Equal(1_000.00m, await BalanceAsync(session.User, account.Id, ct));
     }
 
-    /// <summary>030 spec tests 10 and 13's decision: the bank's transfer loses to what the person chose before.</summary>
+    /// <summary>031 spec tests 4 and 5: 55.00 in use, 30.00 of it on later bills.</summary>
+    [Fact]
+    public async Task A_card_ends_at_minus_what_is_owed_now_even_one_that_was_already_wrong()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pluggy = new FakePluggy().With(
+            Card,
+            new Row("payment", -500m, "Pagamento recebido", Category: "Credit card payment"),
+            new Row("charged", 15m, "Loja", Status: "PENDING", CreditCardMetadata: new(3, "2026-03-11T00:00:00.000Z")),
+            new Row("later", 15m, "Loja", Status: "PENDING", CreditCardMetadata: new(3, null)),
+            new Row("last", 15m, "Loja", Status: "PENDING", CreditCardMetadata: new(3, null)));
+        await using var session = await OwnerAsync(pluggy, ct);
+        var card = await CreateFromAsync(session.User, Card, ct);
+
+        Assert.Equal("CreditCard", card.Type);
+        Assert.Equal(-25.00m, await BalanceAsync(session.User, card.Id, ct));
+        Assert.Equal([-15m, 500m], (await session.User.ListTransactionsAsync(ct)).Items.Select(item => item.Amount).Order());
+
+        // As 030 left the owner's cards: from zero, so the old bill's payment is a gain.
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
+        await context.Accounts.ExecuteUpdateAsync(set => set.SetProperty(account => account.OpeningBalance, 0m), ct);
+        Assert.Equal(485m, await BalanceAsync(session.User, card.Id, ct));
+
+        Assert.Equal(30.00m, Assert.Single(await SyncAsync(session.User, ct)).LaterInstalments);
+        Assert.Equal(-25.00m, await BalanceAsync(session.User, card.Id, ct));
+    }
+
+    /// <summary>031 spec test 6.</summary>
+    [Fact]
+    public async Task A_pending_row_is_corrected_when_it_posts_and_removed_when_it_vanishes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pluggy = new FakePluggy().With(
+            Card,
+            new Row("a", 20m, "Restaurante", Status: "PENDING"),
+            new Row("b", 9m, "Hotel caucao", Status: "PENDING"),
+            new Row("c", 5m, "Farmacia", Status: "PENDING"));
+        await using var session = await OwnerAsync(pluggy, ct);
+        var user = session.User;
+        await CreateFromAsync(user, Card, ct);
+        var leisure = (await user.CategoriesAsync(ct))["Lazer"].Id;
+
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, user.Id);
+        Assert.All(await context.Transactions.AsNoTracking().ToListAsync(ct), row => Assert.True(row.Pending));
+        await context.Transactions.ExecuteUpdateAsync(set => set.SetProperty(row => row.CategoryId, leisure), ct);
+
+        // "a" posts with a tip, "b" is gone, and "c" comes back under another id.
+        pluggy.Rows["card-1"] =
+        [
+            new Row("a", 22m, "Restaurante Sol", Date: "2026-03-11T15:00:00.000Z"),
+            new Row("c2", 5m, "Farmacia"),
+        ];
+        var synced = Assert.Single(await SyncAsync(user, ct));
+
+        Assert.Equal((1, 2), (synced.Added, synced.Removed));
+        var rows = await context.Transactions.AsNoTracking().OrderBy(row => row.ExternalId).ToListAsync(ct);
+        Assert.Equal(
+            [("a", -22m, "Restaurante Sol", new DateOnly(2026, 3, 11), false), ("c2", -5m, "Farmacia", new DateOnly(2026, 3, 10), false)],
+            rows.Select(row => (row.ExternalId!, row.Money.Amount, row.Description, row.Date, row.Pending)));
+        Assert.All(rows, row => Assert.Equal(leisure, row.CategoryId));
+    }
+
+    /// <summary>030 spec test 10: the bank's transfer loses to what the person chose before.</summary>
     [Fact]
     public async Task A_remembered_category_beats_the_banks_transfer_and_the_banks_word_is_kept()
     {
         var ct = TestContext.Current.CancellationToken;
         var pluggy = new FakePluggy().With(Checking, new Row("a", -50m, "Aplicacao cofrinho", Category: "Investments"));
         await using var session = await OwnerAsync(pluggy, ct);
-        var user = session.User;
-        await CreateFromAsync(user, Checking, ct);
-        var categories = await user.CategoriesAsync(ct);
+        await CreateFromAsync(session.User, Checking, ct);
+        var categories = await session.User.CategoriesAsync(ct);
 
-        var first = Assert.Single(await SyncAsync(user, ct)).BatchId!.Value;
-        var row = Assert.Single((await user.GetBatchAsync(first, ct)).Rows.Items);
-        Assert.Equal((categories["Transferência"].Id, "Provider"), (row.CategoryId, row.CategorySource));
-
-        using var patched = await user.Client.SendAsync(
-            ImportFixtures.Patch($"/api/imports/{first}/rows/{row.Id}", new { categoryId = categories["Lazer"].Id }), ct);
-        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
-        await user.CommitAsync(first, ct);
-
-        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, user.Id);
-        Assert.Equal("Investments", (await context.Transactions.SingleAsync(ct)).ProviderCategory);
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
+        var first = await context.Transactions.SingleAsync(ct);
+        Assert.Equal((categories["Transferência"].Id, "Investments"), (first.CategoryId, first.ProviderCategory));
+        first.CategoryId = categories["Lazer"].Id;
+        await context.SaveChangesAsync(ct);
 
         pluggy.Rows["bank-1"].Add(new Row("b", -60m, "Aplicacao cofrinho", Category: "Investments"));
-        var second = Assert.Single(await SyncAsync(user, ct)).BatchId!.Value;
-        var remembered = Assert.Single((await user.GetBatchAsync(second, ct)).Rows.Items);
-        Assert.Equal((categories["Lazer"].Id, "History"), (remembered.CategoryId, remembered.CategorySource));
+        await SyncAsync(session.User, ct);
+        Assert.Equal(categories["Lazer"].Id, (await context.Transactions.SingleAsync(row => row.ExternalId == "b", ct)).CategoryId);
     }
 
-    /// <summary>030 spec tests 11 and 15.</summary>
+    /// <summary>031 spec test 7, and decision 9's batch left open by 030.</summary>
     [Fact]
-    public async Task An_open_review_holds_its_own_account_only_and_undo_takes_back_one_sync()
+    public async Task A_file_in_review_holds_its_own_account_and_a_bank_batch_left_open_is_saved()
     {
         var ct = TestContext.Current.CancellationToken;
-        var pluggy = new FakePluggy().With(Checking, new Row("a", -5m)).With(Card, new Row("b", 20m));
+        var pluggy = new FakePluggy().With(Checking).With(Card);
         await using var session = await OwnerAsync(pluggy, ct);
         var checking = await CreateFromAsync(session.User, Checking, ct);
         var card = await CreateFromAsync(session.User, Card, ct);
-        Assert.Equal(("CreditCard", 0m), (card.Type, card.OpeningBalance));
 
-        var first = await SyncAsync(session.User, ct);
-        Assert.All(first, item => Assert.NotNull(item.BatchId));
-        await session.User.CommitAsync(first.Single(item => item.AccountId == card.Id).BatchId!.Value, ct);
-        pluggy.Rows["card-1"].Add(new Row("c", 30m));
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
+        var file = ImportFixtures.ABatch(session.User.Id, checking.Id);
+        var left = ImportFixtures.ABatch(session.User.Id, card.Id);
+        left.Source = Finance.Api.Domain.Import.ImportSource.Pluggy;
+        context.AddRange(file, left);
+        await context.SaveChangesAsync(ct);
+        pluggy.Rows["bank-1"].Add(new Row("a", -5m));
+        pluggy.Rows["card-1"].Add(new Row("b", 20m));
 
-        var second = await SyncAsync(session.User, ct);
-        var held = second.Single(item => item.AccountId == checking.Id);
-        Assert.Equal(first.Single(item => item.AccountId == checking.Id).BatchId, held.BatchId);
+        var synced = await SyncAsync(session.User, ct);
+
+        var held = synced.Single(item => item.AccountId == checking.Id);
+        Assert.Equal((file.Id, 0), (held.BatchId, held.Added));
         Assert.Contains("em revisão", held.Problem);
-        var staged = second.Single(item => item.AccountId == card.Id);
-        Assert.Equal((1, null), (staged.Ready, staged.Problem));
-        await session.User.CommitAsync(staged.BatchId!.Value, ct);
-
-        using var undo = await session.User.Client.SendAsync(ImportFixtures.Post($"/api/imports/{staged.BatchId}/undo"), ct);
-        Assert.Equal(HttpStatusCode.OK, undo.StatusCode);
+        var saved = synced.Single(item => item.AccountId == card.Id);
+        Assert.Equal((1, null), (saved.Added, saved.Problem));
         Assert.Equal(-20m, Assert.Single((await session.User.ListTransactionsAsync(ct)).Items).Amount);
     }
 
-    /// <summary>030 spec test 13.</summary>
+    /// <summary>031 spec test 8.</summary>
     [Fact]
-    public async Task One_account_failing_leaves_the_others_staged()
+    public async Task A_row_that_cannot_be_read_is_counted_and_leaves_no_batch_behind()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pluggy = new FakePluggy().With(Checking, new Row("a", -5m, CurrencyCode: "USD"));
+        await using var session = await OwnerAsync(pluggy, ct);
+        await CreateFromAsync(session.User, Checking, ct);
+
+        var synced = Assert.Single(await SyncAsync(session.User, ct));
+
+        Assert.Equal((0, 1, null), (synced.Added, synced.Invalid, synced.BatchId));
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
+        Assert.Empty(await context.ImportBatches.ToListAsync(ct));
+    }
+
+    /// <summary>030 spec test 13, and a link that survives its first sync failing.</summary>
+    [Fact]
+    public async Task One_account_failing_leaves_the_others_saved()
     {
         var ct = TestContext.Current.CancellationToken;
         var pluggy = new FakePluggy().With(Checking, new Row("a", -5m)).With(Card, new Row("b", 20m));
         await using var session = await OwnerAsync(pluggy, ct);
         var checking = await CreateFromAsync(session.User, Checking, ct);
         await CreateFromAsync(session.User, Card, ct);
+        pluggy.Rows["card-1"].Add(new Row("c", 30m));
         pluggy.Broken.Add("bank-1");
 
         var synced = await SyncAsync(session.User, ct);
 
-        var failed = synced.Single(item => item.AccountId == checking.Id);
-        Assert.Null(failed.BatchId);
-        Assert.NotNull(failed.Problem);
-        Assert.Equal(1, synced.Single(item => item.AccountId != checking.Id).Ready);
+        Assert.NotNull(synced.Single(item => item.AccountId == checking.Id).Problem);
+        Assert.Equal(1, synced.Single(item => item.AccountId != checking.Id).Added);
+    }
+
+    /// <summary>031 spec test 9.</summary>
+    [Fact]
+    public async Task The_job_syncs_a_listed_user_without_being_asked()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pluggy = new FakePluggy().With(Checking);
+        await using var session = await OwnerAsync(pluggy, ct);
+        await CreateFromAsync(session.User, Checking, ct);
+        pluggy.Rows["bank-1"].Add(new Row("a", -5m));
+
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
+        var email = await context.Users.Where(user => user.Id == session.User.Id).Select(user => user.Email).SingleAsync(ct);
+        var settings = Settings(email!);
+        settings["Pluggy:SyncEveryMinutes"] = "60";
+        await using var host = new IdentityApiFactory(postgres.ConnectionString, services: pluggy.Install, settings: settings);
+        using var started = host.CreateApiClient();
+
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (!await context.Transactions.AnyAsync(ct) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(100, ct);
+        }
+
+        Assert.Equal("a", (await context.Transactions.SingleAsync(ct)).ExternalId);
     }
 
     /// <summary>030 spec test 14.</summary>

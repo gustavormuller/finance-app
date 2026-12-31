@@ -56,7 +56,10 @@ public sealed class PluggyClient(HttpClient http, IOptions<PluggyOptions> option
         string CurrencyCode,
         decimal? AmountInAccountCurrency,
         string? Status,
-        string? Category);
+        string? Category,
+        CardMetadata? CreditCardMetadata);
+
+    private sealed record CardMetadata(int? TotalInstallments, DateTimeOffset? BillPostDate);
 
     private sealed record TransactionsResponse(IReadOnlyList<TransactionResponse> Results, string? Next);
 
@@ -87,15 +90,7 @@ public sealed class PluggyClient(HttpClient http, IOptions<PluggyOptions> option
 
             var read = await GetAsync<TransactionsResponse>(next, ct);
 
-            rows.AddRange(read.Results.Select(row => new BankTransaction(
-                row.Id,
-                row.Date,
-                row.Description ?? "",
-                row.Amount,
-                row.CurrencyCode,
-                row.AmountInAccountCurrency,
-                string.Equals(row.Status, "PENDING", StringComparison.OrdinalIgnoreCase),
-                row.Category)));
+            rows.AddRange(read.Results.Select(Describe));
 
             // The cursor comes back as "?accountId=...&after=...": only its query is used,
             // so the key never follows an address the answer chose.
@@ -104,6 +99,23 @@ public sealed class PluggyClient(HttpClient http, IOptions<PluggyOptions> option
         }
 
         return rows;
+    }
+
+    private static BankTransaction Describe(TransactionResponse row)
+    {
+        var pending = string.Equals(row.Status, "PENDING", StringComparison.OrdinalIgnoreCase);
+
+        return new BankTransaction(
+            row.Id,
+            row.Date,
+            row.Description ?? "",
+            row.Amount,
+            row.CurrencyCode,
+            row.AmountInAccountCurrency,
+            pending,
+            row.Category,
+            // Checked against the bank's own figure for its instalment limit (spec 031).
+            LaterInstalment: pending && row.CreditCardMetadata is { TotalInstallments: > 1, BillPostDate: null });
     }
 
     private static BankAccount Describe(AccountResponse account) => new(

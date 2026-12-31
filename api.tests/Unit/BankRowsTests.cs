@@ -12,8 +12,9 @@ public sealed class BankRowsTests
         decimal? converted = null,
         bool pending = false,
         string? category = null,
-        string id = "tx-1") =>
-        new(id, DateTimeOffset.Parse(date, System.Globalization.CultureInfo.InvariantCulture), "Padaria", amount, currency, converted, pending, category);
+        string id = "tx-1",
+        bool later = false) =>
+        new(id, DateTimeOffset.Parse(date, System.Globalization.CultureInfo.InvariantCulture), "Padaria", amount, currency, converted, pending, category, later);
 
     private static ParsedRow Only(BankTransaction row, bool card = false) =>
         Assert.Single(BankRows.Read([row], card, "BRL").Rows);
@@ -59,6 +60,24 @@ public sealed class BankRowsTests
         Assert.Equal(1, read.Pending);
         Assert.Equal(["a", "c"], read.Rows.Select(row => row.ExternalId));
         Assert.Equal([1, 2], read.Rows.Select(row => row.RowNumber));
+    }
+
+    /// <summary>031 spec tests 1 and 2.</summary>
+    [Fact]
+    public void A_cards_open_bill_is_read_and_marked_and_its_later_instalments_are_only_summed()
+    {
+        var read = BankRows.Read(
+            [
+                Row(10m, id: "posted"),
+                Row(20m, id: "open bill", pending: true),
+                Row(30m, id: "2/3", pending: true, later: true),
+                Row(6m, id: "3/3", pending: true, later: true, currency: "USD", converted: 30m),
+            ],
+            card: true,
+            "BRL");
+
+        Assert.Equal([("posted", false), ("open bill", true)], read.Rows.Select(row => (row.ExternalId!, row.Pending)));
+        Assert.Equal((0, 60m), (read.Pending, read.LaterInstalments));
     }
 
     [Fact]

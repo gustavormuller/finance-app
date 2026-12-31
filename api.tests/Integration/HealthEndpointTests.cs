@@ -28,6 +28,7 @@ internal sealed class HealthApiFactory(string connectionString, bool migrateOnSt
 
                 // The nightly market-data job would sync against the real providers.
                 ["MarketData:ScheduledSync"] = "false",
+                ["Pluggy:SyncEveryMinutes"] = "0",
 
                 // All required at boot since 002. None of them matters to the health
                 // endpoints, but a host that cannot answer where it is served from,

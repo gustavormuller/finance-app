@@ -28,7 +28,10 @@ internal sealed class FakePluggy : HttpMessageHandler
         string? Category = null,
         string Status = "POSTED",
         string CurrencyCode = "BRL",
-        decimal? AmountInAccountCurrency = null);
+        decimal? AmountInAccountCurrency = null,
+        CardMetadata? CreditCardMetadata = null);
+
+    public sealed record CardMetadata(int TotalInstallments, string? BillPostDate);
 
     public List<Account> Accounts { get; } = [];
 

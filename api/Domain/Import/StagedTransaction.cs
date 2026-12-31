@@ -40,6 +40,9 @@ public sealed class StagedTransaction : IUserOwned
     /// <summary>The bank connection's own category, as sent (030); null for a file.</summary>
     public string? ProviderCategory { get; set; }
 
+    /// <summary>The bank has not settled it yet (031).</summary>
+    public bool Pending { get; set; }
+
     /// <summary>The suggestion, or the user's correction. Null when nothing resolved.</summary>
     public Guid? CategoryId { get; set; }
 

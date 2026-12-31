@@ -22,29 +22,36 @@ public sealed record BankAccountView(
 /// <summary><paramref name="Problems"/> names the banks that did not answer.</summary>
 public sealed record BankAccountsView(IReadOnlyList<BankAccountView> Accounts, IReadOnlyList<string> Problems);
 
-/// <summary>What a sync did for one account. With a problem, a batch is the one already in review.</summary>
+/// <summary>What a sync did for one account. With a problem, a batch is the file in review.</summary>
+/// <param name="Pending">Not settled at the bank and left out, on a bank account.</param>
+/// <param name="LaterInstalments">What a card charges only on later bills; in no balance (031).</param>
 public sealed record AccountSyncResult(
     Guid AccountId,
     string AccountName,
     Guid? BatchId,
-    int Ready,
-    int Duplicates,
+    int Added,
+    int Removed,
     int Invalid,
     int Pending,
+    decimal LaterInstalments,
     string? Problem);
 
 /// <summary>
 /// 030: the owner's accounts at the bank, and their movements into the import's staging.
-/// Nothing here writes a transaction; the review and its commit do, as for a file.
+/// They commit themselves (031): the bank's record leaves nothing to review, unlike a file.
 /// </summary>
 public sealed class BankSync(
     AppDbContext database,
     PluggyClient pluggy,
     IOptions<PluggyOptions> options,
     ImportStaging staging,
+    ImportCommands commands,
     TimeProvider clock,
     ILogger<BankSync> logger)
 {
+    /// <summary>The job and the button never overlap: there is one process (ADR-004).</summary>
+    private static readonly SemaphoreSlim OneAtATime = new(1, 1);
+
     private const string InReview = "Há uma importação em revisão nesta conta. Confirme ou descarte-a antes de atualizar.";
 
     private const string Unreadable = "Não foi possível ler esta conta no banco agora. Tente de novo mais tarde.";
@@ -95,82 +102,78 @@ public sealed class BankSync(
             ? await pluggy.GetAccountAsync(externalId, ct)
             : null;
 
-    /// <summary>
-    /// An account that starts where the bank's history does, so that committing every row
-    /// ends at the bank's balance. A card starts at zero: its balance follows the bill (030,
-    /// decision 15).
-    /// </summary>
-    public async Task<Account> NewAccountAsync(Guid userId, BankAccount bank, string name, CancellationToken ct)
+    /// <summary>An account fed by the bank. Its first sync brings the history and sets where it starts.</summary>
+    public Account NewAccount(Guid userId, BankAccount bank, string name) => new()
     {
-        var opening = 0m;
+        UserId = userId,
+        Name = name,
+        Type = TypeOf(bank),
+        Currency = bank.Currency,
+        ExternalId = bank.Id,
+        CreatedAt = clock.GetUtcNow(),
+    };
 
-        if (!bank.IsCard)
-        {
-            var read = BankRows.Read(await pluggy.GetTransactionsAsync(bank.Id, ct), card: false, bank.Currency);
-
-            // Rounded per row, as the staging will, and without the rows it will refuse.
-            opening = bank.Balance - read.Rows
-                .Where(row => row.Currency == bank.Currency)
-                .Sum(row => decimal.Round(row.Amount!.Value, 2, MidpointRounding.ToEven));
-        }
-
-        return new Account
-        {
-            UserId = userId,
-            Name = name,
-            Type = TypeOf(bank),
-            Currency = bank.Currency,
-            OpeningBalance = decimal.Round(opening, 2, MidpointRounding.ToEven),
-            ExternalId = bank.Id,
-            CreatedAt = clock.GetUtcNow(),
-        };
-    }
-
-    /// <summary>Every linked account, each on its own: one failing does not lose the others.</summary>
+    /// <summary>Every linked account, or one, each on its own: one failing does not lose the others.</summary>
     /// <exception cref="PluggyException">The key was refused, which no account survives.</exception>
-    public async Task<IReadOnlyList<AccountSyncResult>> SyncAsync(Guid userId, CancellationToken ct)
+    public async Task<IReadOnlyList<AccountSyncResult>> SyncAsync(Guid userId, CancellationToken ct, Guid? only = null)
     {
-        var accounts = await database.Accounts
-            .AsNoTracking()
-            .Where(account => account.ExternalId != null)
-            .OrderBy(account => account.Name)
-            .ToListAsync(ct);
+        await OneAtATime.WaitAsync(ct);
 
-        var results = new List<AccountSyncResult>();
-
-        foreach (var account in accounts)
+        try
         {
-            try
-            {
-                results.Add(await SyncAsync(userId, account, ct));
-            }
-            catch (PluggyException failure) when (!failure.KeyRefused)
-            {
-                logger.LogWarning(failure, "Account {AccountId} could not be read at the bank", account.Id);
-                results.Add(Failed(account, Unreadable));
-            }
-        }
+            var accounts = await database.Accounts
+                .AsNoTracking()
+                .Where(account => account.ExternalId != null && (only == null || account.Id == only))
+                .OrderBy(account => account.Name)
+                .ToListAsync(ct);
 
-        return results;
+            var results = new List<AccountSyncResult>();
+
+            foreach (var account in accounts)
+            {
+                try
+                {
+                    results.Add(await SyncAsync(userId, account, ct));
+                }
+                catch (PluggyException failure) when (!failure.KeyRefused)
+                {
+                    logger.LogWarning(failure, "Account {AccountId} could not be read at the bank", account.Id);
+                    results.Add(Failed(account, Unreadable));
+                }
+            }
+
+            return results;
+        }
+        finally
+        {
+            OneAtATime.Release();
+        }
     }
 
     private async Task<AccountSyncResult> SyncAsync(Guid userId, Account account, CancellationToken ct)
     {
         var open = await database.ImportBatches
             .Where(batch => batch.AccountId == account.Id && batch.Status == ImportBatchStatus.Staged)
-            .Select(batch => (Guid?)batch.Id)
+            .Select(batch => new { batch.Id, batch.Source })
             .FirstOrDefaultAsync(ct);
+
+        if (open is { Source: not ImportSource.Pluggy })
+        {
+            return Failed(account, InReview, open.Id);
+        }
 
         if (open is not null)
         {
-            return Failed(account, InReview, open);
+            // Left by 030, or by a sync that stopped halfway.
+            await commands.CommitAsync(open.Id, ct);
         }
 
         var bank = await pluggy.GetAccountAsync(account.ExternalId!, ct);
         var read = BankRows.Read(await pluggy.GetTransactionsAsync(bank.Id, ct), bank.IsCard, account.Currency);
 
-        // Pluggy sends the whole year every time. What is already in the account is counted
-        // here rather than staged, so the review holds the news and not the year.
+        var vanished = await CorrectPendingAsync(account, read.Rows, ct);
+
+        // Pluggy sends the whole year every time; only the news is staged.
         var known = await database.Transactions
             .Where(transaction => transaction.AccountId == account.Id && transaction.ExternalId != null)
             .Select(transaction => transaction.ExternalId!)
@@ -180,25 +183,97 @@ public sealed class BankSync(
             .Where(row => !known.Contains(row.ExternalId!))
             .Select((row, index) => row with { RowNumber = index + 1 })
             .ToList();
-        var duplicates = read.Rows.Count - news.Count;
 
-        if (news.Count == 0)
+        var (added, invalid) = (0, 0);
+
+        if (news.Count > 0)
         {
-            return new AccountSyncResult(account.Id, account.Name, null, 0, duplicates, 0, read.Pending, null);
+            var today = clock.GetUtcNow().AddHours(-3);
+            var outcome = await staging.StageAsync(
+                userId, account, ImportSource.Pluggy, $"Atualização de {today:dd'/'MM'/'yyyy}", news, ct);
+
+            if (outcome.Summary is not { } staged)
+            {
+                return Failed(account, InReview, outcome.OpenBatchId);
+            }
+
+            invalid = staged.Invalid;
+
+            if (staged.Ready > 0)
+            {
+                added = (await commands.CommitAsync(staged.BatchId, ct)).Committed;
+            }
+            else
+            {
+                await commands.DiscardAsync(staged.BatchId, ct);
+            }
         }
 
-        var today = clock.GetUtcNow().AddHours(-3);
-        var outcome = await staging.StageAsync(
-            userId, account, ImportSource.Pluggy, $"Atualização de {today:dd'/'MM'/'yyyy}", news, ct);
+        // After the news, so a row the bank sent again under another id finds its category in the history.
+        await database.Transactions.Where(transaction => vanished.Contains(transaction.Id)).ExecuteDeleteAsync(ct);
 
-        return outcome.Summary is { } staged
-            ? new AccountSyncResult(
-                account.Id, account.Name, staged.BatchId, staged.Ready, duplicates + staged.Duplicates, staged.Invalid, read.Pending, null)
-            : Failed(account, InReview, outcome.OpenBatchId);
+        await EndAtAsync(account, bank.IsCard ? read.LaterInstalments - bank.Balance : bank.Balance, ct);
+
+        return new AccountSyncResult(
+            account.Id, account.Name, null, added, vanished.Count, invalid, read.Pending, read.LaterInstalments, null);
+    }
+
+    /// <summary>
+    /// What the bank had not settled takes what it says now. Answers the ones it no longer
+    /// sends, or that turned from money out into money in, which no category survives.
+    /// </summary>
+    private async Task<List<Guid>> CorrectPendingAsync(Account account, IReadOnlyList<ParsedRow> rows, CancellationToken ct)
+    {
+        var sent = rows.ToDictionary(row => row.ExternalId!);
+        var pending = await database.Transactions
+            .Where(transaction => transaction.AccountId == account.Id && transaction.Pending)
+            .ToListAsync(ct);
+        var vanished = new List<Guid>();
+
+        foreach (var transaction in pending)
+        {
+            var row = sent.GetValueOrDefault(transaction.ExternalId ?? "");
+            var amount = decimal.Round(row?.Amount ?? 0m, 2, MidpointRounding.ToEven);
+
+            if (row is null || row.Currency != account.Currency || Math.Sign(amount) != Math.Sign(transaction.Money.Amount))
+            {
+                // Free for the same id to come in again as a new row.
+                transaction.ExternalId = null;
+                vanished.Add(transaction.Id);
+                continue;
+            }
+
+            transaction.Money = new Money(amount, account.Currency);
+            transaction.Date = row.Date!.Value;
+            transaction.Pending = row.Pending;
+
+            if (DescriptionNormalizer.Normalize(row.RawDescription) is { Length: > 0 } normalized)
+            {
+                transaction.Description = ImportCommands.Truncate(row.RawDescription.Trim());
+                transaction.NormalizedDescription = normalized;
+            }
+        }
+
+        await database.SaveChangesAsync(ct);
+
+        return vanished;
+    }
+
+    /// <summary>Moves where the account starts, so that it ends at <paramref name="balance"/> (031, decision 7).</summary>
+    private async Task EndAtAsync(Account account, decimal balance, CancellationToken ct)
+    {
+        var moved = await database.Transactions
+            .Where(transaction => transaction.AccountId == account.Id)
+            .SumAsync(transaction => transaction.Money.Amount, ct);
+        var opening = decimal.Round(balance, 2, MidpointRounding.ToEven) - moved;
+
+        await database.Accounts
+            .Where(entity => entity.Id == account.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(entity => entity.OpeningBalance, opening), ct);
     }
 
     private static AccountSyncResult Failed(Account account, string problem, Guid? open = null) =>
-        new(account.Id, account.Name, open, 0, 0, 0, 0, problem);
+        new(account.Id, account.Name, open, 0, 0, 0, 0, 0m, problem);
 
     private static AccountType TypeOf(BankAccount account) =>
         account.IsCard ? AccountType.CreditCard : AccountType.Checking;

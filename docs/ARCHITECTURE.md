@@ -334,6 +334,12 @@ institution supplies one, otherwise date + amount + `NormalizedDescription`. The
 normalized description is stored as a column rather than folded into a hash because
 §3's history lookup needs the same key — one column serves both (004).
 
+**Amendment (031).** A file still waits for the person's confirmation. A bank sync does not: it
+passes through the same staging and commits itself, because the bank's own record, with its own
+ids, leaves nothing to confirm. Undo is kept. The bank is the authority on a linked account: a
+sync corrects or removes what the bank had not settled, and moves the opening balance so that the
+account ends where the bank says.
+
 Import runs synchronously in the request (004). A few hundred rows is milliseconds of
 work; the job infrastructure arrived with 006's nightly market-data sync (ADR-003).
 
@@ -914,6 +920,10 @@ BullMQ requires Redis, one more service to run and pay for. The job runner uses 
 **Amendment (009) — final form.** Two kinds of job, one mechanism each, both in the API process:
 - **Scheduled** jobs use a hosted `BackgroundService` + Cronos (006: the nightly market-data sync and the snapshot rebuild after it).
 - **On-demand** jobs use a hosted `BackgroundService` consuming an in-process `Channel<T>`, with a database row as the durable state (009: the monthly AI analysis). The request writes a `Pending` row and enqueues it; the job moves the row through `Running` to `Completed` or `Failed`; on startup, any `Pending` row older than 5 minutes is re-enqueued. The channel is only a wake-up; the row is the state, so a restart loses nothing but a few minutes.
+
+**Amendment (031).** The bank sync is a third user of the scheduled kind, on a fixed interval
+from startup rather than a cron expression: this app runs on the owner's computer, which may be
+off at any given hour.
 
 Hangfire is not adopted. *Revisit only if* a job needs retries with backoff across process restarts.
 *Trade-off:* no Bull Board. A jobs table with status solves it.

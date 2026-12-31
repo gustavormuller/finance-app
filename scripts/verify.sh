@@ -12,6 +12,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$1"; }
 
+# Its own output folder: a running `dotnet run` locks api/bin, and the check must not need
+# the app stopped (031). MSBuild reads both from the environment, for build and test alike.
+root="$(pwd -W 2>/dev/null || pwd)"
+export UseArtifactsOutput=true ArtifactsPath="$root/artifacts/verify"
+
 step "dotnet build"
 dotnet build FinanceApp.slnx --nologo
 

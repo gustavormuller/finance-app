@@ -55,6 +55,7 @@ step "starting API at $API_URL"
 # Refused outside Development too.
 # Pluggy__* and Auth__AllowedEmails: the bank sync reads web/e2e/pluggy-stub.mjs with made-up
 # credentials, over whatever real ones the developer's user secrets hold (030).
+# Pluggy__SyncEveryMinutes=0: only the test itself updates, so its counts are its own (031).
 # ConnectionStrings__Default: its own database. The default one, in the user secrets, holds
 # the owner's real accounts, and this run signs up a user per test.
 ASPNETCORE_ENVIRONMENT=Development \
@@ -64,7 +65,7 @@ ASPNETCORE_ENVIRONMENT=Development \
   Ai__FakeProvider=true \
   Auth__AllowedEmails=@example.com \
   Pluggy__BaseUrl="http://127.0.0.1:${PLUGGY_STUB_PORT:-5179}/" \
-  Pluggy__ClientId=e2e Pluggy__ClientSecret=e2e \
+  Pluggy__ClientId=e2e Pluggy__ClientSecret=e2e Pluggy__SyncEveryMinutes=0 \
   env "Pluggy__Items__Banco Azul=e2e-item" \
   dotnet "$ROOT_DIR/api/bin/Debug/net10.0/Finance.Api.dll" \
   --contentRoot "$ROOT_DIR/api" --urls "$API_URL" &

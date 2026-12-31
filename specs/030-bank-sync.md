@@ -1,5 +1,7 @@
 # 030 — Bank sync
 
+*Amended by 031: decisions 1, 2, 9, 14 and 15. The sync no longer waits for a review.*
+
 ## Goal
 
 Bring the owner's PicPay and Nubank accounts and cards in through Pluggy, with no file and no column mapping. Every row still goes through 004's staging: reviewed before it is saved, deduplicated, undoable.
@@ -22,7 +24,7 @@ Counts only; no real row belongs in this repository.
 - Every row has a unique `id`.
 - `date` is a UTC instant. Read naively, up to 171 rows fall on a different day than in Brazil.
 - 27 rows share day, amount and description with another row, so only the `id` can tell them apart.
-- Both banks also return CDB positions. They are spec 031.
+- Both banks also return CDB positions. They are spec 032.
 
 ## Decisions made in this spec
 
@@ -54,7 +56,7 @@ Counts only; no real row belongs in this repository.
 
 ## Out of scope
 
-- Fixed income (031), then Binance and B3
+- Fixed income (032), then Binance and B3
 - Company accounts and the Personal/Company view; Wise and travel
 - Removing the CSV mapping and export screens (a cleanup spec, once the sync has replaced them)
 - A nightly sync, webhooks, payments of any kind

@@ -68,7 +68,8 @@ public static class BankSyncEndpoints
     }
 
     private static async Task<IResult> LinkAsync(
-        string externalId, LinkRequest request, BankSync banks, AppDbContext database, ICurrentUser user, CancellationToken ct)
+        string externalId, LinkRequest request, BankSync banks, AppDbContext database, ICurrentUser user,
+        ILoggerFactory loggers, CancellationToken ct)
     {
         var name = request.Create?.Name?.Trim();
 
@@ -112,12 +113,29 @@ public static class BankSyncEndpoints
         }
         else
         {
-            account = await banks.NewAccountAsync(user.Id!.Value, bank, name!, ct);
+            account = banks.NewAccount(user.Id!.Value, bank, name!);
             database.Accounts.Add(account);
         }
 
-        return await database.TrySaveAsync(ct)
-            ? Results.Ok(new LinkedAccount(account.Id, account.Name, account.Type, account.OpeningBalance))
-            : Problems.Conflict($"Já existe uma conta chamada '{account.Name}'.");
+        if (!await database.TrySaveAsync(ct))
+        {
+            return Problems.Conflict($"Já existe uma conta chamada '{account.Name}'.");
+        }
+
+        try
+        {
+            await banks.SyncAsync(user.Id!.Value, ct, only: account.Id);
+        }
+        catch (PluggyException failure)
+        {
+            // The link stands; the next sync brings the history.
+            loggers.CreateLogger(nameof(BankSyncEndpoints)).LogWarning(failure, "A linked account's first sync failed");
+        }
+
+        return Results.Ok(await database.Accounts
+            .AsNoTracking()
+            .Where(entity => entity.Id == account.Id)
+            .Select(entity => new LinkedAccount(entity.Id, entity.Name, entity.Type, entity.OpeningBalance))
+            .SingleAsync(ct));
     }
 }
