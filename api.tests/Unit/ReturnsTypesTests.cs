@@ -44,7 +44,7 @@ public sealed partial class ReturnsTypesTests
         Assert.Contains(files, file => file.EndsWith("ReturnsQueries.cs", StringComparison.Ordinal));
         Assert.Contains(files, file => file.EndsWith("SeriesComparison.cs", StringComparison.Ordinal));
         var offenders = files
-            .SelectMany(file => File.ReadLines(file).Select((line, number) => (file, number, code: Comment().Replace(line, ""))))
+            .SelectMany(file => File.ReadLines(file).Select((line, number) => (file, number, code: Comment().Replace(PlainText().Replace(line, ""), ""))))
             .Where(line => FloatingPoint().IsMatch(line.code))
             .Select(line => $"{Path.GetFileName(line.file)}:{line.number + 1}: {line.code.Trim()}");
 
@@ -53,6 +53,10 @@ public sealed partial class ReturnsTypesTests
 
     [GeneratedRegex(@"//.*$")]
     private static partial Regex Comment();
+
+    /// <summary>A period such as "30d" is text. An interpolated string may hold code, so it stays.</summary>
+    [GeneratedRegex(@"(?<!\$)""[^""]*""")]
+    private static partial Regex PlainText();
 
     [GeneratedRegex(@"\b(double|float|Half|Single|Double)\b|\bMath\.(Pow|Exp|Log|Log10|Sqrt|Cbrt)\b|\d(d|f|D|F)\b")]
     private static partial Regex FloatingPoint();
