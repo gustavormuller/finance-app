@@ -70,6 +70,30 @@ test('a signed-in visitor sees their display name on /', async ({ page }) => {
   await expect(page.getByTestId('current-user')).toHaveText(nameless);
 });
 
+/** 042: a restart of the API, seen from the page. */
+test('a page waits for an API that does not answer, and the login page lets a signed-in visitor through', async ({ page }) => {
+  await devLogin(page, uniqueEmail('restart'), 'Ada Lovelace');
+  await page.goto('/accounts');
+  await expect(page.getByTestId('current-user')).toHaveText('Ada Lovelace');
+
+  // What the dev proxy answers while the API is down.
+  const api = (url: URL) => url.pathname.startsWith('/api/');
+  await page.route(api, (route) => route.fulfill({ status: 500 }));
+  await page.reload();
+  await expect(page.getByText('Não foi possível falar com o servidor')).toBeVisible();
+  await expect(page).toHaveURL(/\/accounts$/);
+
+  await page.unroute(api);
+  await expect(page.getByTestId('current-user')).toHaveText('Ada Lovelace');
+  await expect(page).toHaveURL(/\/accounts$/);
+
+  await page.goto('/login?error=cancelled');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.goto('/login');
+  await expect(page.getByTestId('current-user')).toHaveText('Ada Lovelace');
+  await expect(page).not.toHaveURL(/login/);
+});
+
 test('logging out returns to the login page and leaves / protected', async ({ page }) => {
   await devLogin(page, uniqueEmail('logout'), 'Grace Hopper');
 
