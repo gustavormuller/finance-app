@@ -50,6 +50,7 @@ Each spec contains:
 | 028 | refusals-and-late-saves | no English refusal on screen; a late save closes only its own form |
 | 029 | categorisation-evals | each way of categorising measured on the owner's labels: accuracy, cost, latency |
 | 030 | bank-sync | PicPay and Nubank through Pluggy into the import preview; sign-in for the owner only |
+| 031 | automatic-bank-sync | the bank sync runs and saves by itself; a card's balance is what is owed |
 
 One number per session set. If a feature needs more than three sessions, it was scoped
 too large — split it.
