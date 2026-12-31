@@ -410,6 +410,52 @@ namespace Finance.Api.Migrations
                     b.ToTable("Assets");
                 });
 
+            modelBuilder.Entity("Finance.Api.Domain.Investments.BankInvestmentDaily", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Bank")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("Invested")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly?>("PurchaseDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("Rate")
+                        .HasColumnType("numeric(18,8)");
+
+                    b.Property<string>("RateType")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<decimal>("Value")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("UserId", "ExternalId", "Date");
+
+                    b.ToTable("BankInvestmentDaily", (string)null);
+                });
+
             modelBuilder.Entity("Finance.Api.Domain.Investments.Movement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -918,6 +964,15 @@ namespace Finance.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Finance.Api.Domain.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Finance.Api.Domain.Investments.BankInvestmentDaily", b =>
+                {
                     b.HasOne("Finance.Api.Domain.Identity.AppUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")

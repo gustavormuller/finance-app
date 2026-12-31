@@ -40,6 +40,7 @@ public sealed class UserDeletion(AppDbContext db, ICurrentUser currentUser)
         await db.Categories.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
         await db.CsvTemplates.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
 
+        await db.BankInvestmentDaily.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
         await db.PortfolioDaily.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Movements.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Assets.Where(row => row.UserId == userId).ExecuteDeleteAsync(ct);

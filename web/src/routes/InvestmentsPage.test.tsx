@@ -133,6 +133,8 @@ function stubInvestments(positions: () => Position[], extra: (request: SeenReque
         return { body: positions() };
       case 'GET /api/investments/summary':
         return { body: positions().length === 0 ? nothing : summary };
+      case 'GET /api/investments/bank':
+        return { body: { total: 0, investments: [] } };
       case 'GET /api/returns/portfolio':
         return { body: url.searchParams.get('period') === 'ytd' ? thisYear : sinceInception };
       case 'GET /api/market-data/assets':

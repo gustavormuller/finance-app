@@ -70,7 +70,7 @@ public static class BankRows
     }
 
     /// <summary>The day in Brazil. Exactly midnight UTC is a day the bank sent without a time.</summary>
-    private static DateOnly DayOf(DateTimeOffset instant)
+    public static DateOnly DayOf(DateTimeOffset instant)
     {
         var utc = instant.UtcDateTime;
 

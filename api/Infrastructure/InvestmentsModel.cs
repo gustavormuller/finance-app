@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Finance.Api.Infrastructure;
 
 /// <summary>
-/// The EF Core mapping for 007's investments. All three types implement
+/// The EF Core mapping for 007's investments. All its types implement
 /// <see cref="Domain.IUserOwned"/>, so the query filter comes from the loop in
 /// <see cref="AppDbContext.OnModelCreating"/>, not from this file (ADR-007).
 /// </summary>
@@ -85,6 +85,25 @@ internal static class InvestmentsModel
             daily.HasOne<Asset>()
                 .WithMany()
                 .HasForeignKey(entity => entity.AssetId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BankInvestmentDaily>(daily =>
+        {
+            daily.ToTable("BankInvestmentDaily");
+            daily.HasKey(entity => new { entity.UserId, entity.ExternalId, entity.Date });
+
+            daily.Property(entity => entity.ExternalId).HasMaxLength(100);
+            daily.Property(entity => entity.Bank).HasMaxLength(100);
+            daily.Property(entity => entity.Name).HasMaxLength(200);
+            daily.Property(entity => entity.RateType).HasMaxLength(50);
+            daily.Property(entity => entity.Rate).HasColumnType(MeasureColumnType);
+            daily.Property(entity => entity.Invested).HasColumnType(CashColumnType);
+            daily.Property(entity => entity.Value).HasColumnType(CashColumnType);
+
+            daily.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(entity => entity.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

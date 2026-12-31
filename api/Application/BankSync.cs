@@ -1,4 +1,5 @@
-﻿using Finance.Api.Domain.Import;
+﻿using Finance.Api.Application.Investments;
+using Finance.Api.Domain.Import;
 using Finance.Api.Domain.Transactions;
 using Finance.Api.Infrastructure;
 using Finance.Api.Infrastructure.BankSync;
@@ -46,6 +47,7 @@ public sealed class BankSync(
     IOptions<PluggyOptions> options,
     ImportStaging staging,
     ImportCommands commands,
+    BankInvestments investments,
     TimeProvider clock,
     ILogger<BankSync> logger)
 {
@@ -141,6 +143,8 @@ public sealed class BankSync(
                     results.Add(Failed(account, Unreadable));
                 }
             }
+
+            await investments.ReadAsync(userId, ct);
 
             return results;
         }

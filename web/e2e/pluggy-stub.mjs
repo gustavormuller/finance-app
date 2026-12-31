@@ -34,6 +34,13 @@ const rows = {
   ],
 };
 
+const investments = [
+  {
+    id: 'i1', type: 'FIXED_INCOME', subtype: 'CDB', name: 'CDB - BANCO AZUL S.A.', currencyCode: 'BRL', balance: 1050.25,
+    amountOriginal: 1000, rate: 120, rateType: 'CDI', purchaseDate: '2026-03-02T03:00:00.000Z', dueDate: '2028-03-02T03:00:00.000Z',
+  },
+];
+
 /** Two rows a page, so a sync has to follow the cursor. */
 function page(accountId, after) {
   const all = rows[accountId] ?? [];
@@ -55,6 +62,8 @@ function answer(url) {
       return second
         ? accounts.find((account) => account.id === second)
         : { results: url.searchParams.get('itemId') === 'e2e-item' ? accounts : [] };
+    case 'investments':
+      return { results: url.searchParams.get('itemId') === 'e2e-item' ? investments : [], totalPages: 1 };
     case 'v2':
       return page(url.searchParams.get('accountId'), Number(url.searchParams.get('after') ?? 0));
     default:

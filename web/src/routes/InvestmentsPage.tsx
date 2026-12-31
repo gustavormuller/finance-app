@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 
 import SectionHeading from '@/components/dashboard/SectionHeading';
 import AddAsset from '@/components/investments/AddAsset';
+import BankInvestments from '@/components/investments/BankInvestments';
 import Contributors from '@/components/investments/Contributors';
 import CurrencyNote from '@/components/investments/CurrencyNote';
 import CurrencyToggle from '@/components/investments/CurrencyToggle';
@@ -50,6 +51,8 @@ export default function InvestmentsPage() {
           <Holdings summary={summary} display={display} />
         </div>
       )}
+
+      <BankInvestments />
 
       <section id="posicoes" aria-labelledby="positions-heading" className="grid scroll-mt-6 gap-3 [&>*]:min-w-0">
         <SectionHeading id="positions-heading">Posições</SectionHeading>

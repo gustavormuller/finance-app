@@ -129,6 +129,9 @@ public sealed class DashboardQueries(AppDbContext database)
     /// before that day, one backwards probe of the primary key per month and asset.
     /// The first portfolio row is likewise one forward probe per asset: a plain MIN over
     /// the user's rows read all of them, and <c>bounds</c> is evaluated twice.
+    /// To that <c>at_banks</c> adds what the linked banks hold, each at its last reading. What
+    /// a bank's first reading held counts as what was put in from its purchase on (033,
+    /// decision 7), or every month before it would lack money the accounts had already sent.
     /// The series opens at the first month with a transaction or a portfolio row, or
     /// at the last month when opening balances are all there is (they have no date),
     /// and never before the window.
@@ -185,6 +188,29 @@ public sealed class DashboardQueries(AppDbContext database)
             WHERE s."UserId" = @userId
             GROUP BY m."Start"
         ),
+        first_read AS (
+            SELECT DISTINCT ON (b."ExternalId") b."ExternalId", b."Bank", b."Date", b."PurchaseDate", b."Invested"
+            FROM "BankInvestmentDaily" b
+            WHERE b."UserId" = @userId
+            ORDER BY b."ExternalId", b."Date"
+        ),
+        at_banks AS (
+            SELECT m."Start", SUM(COALESCE(
+                       latest."Value",
+                       CASE WHEN r."PurchaseDate" < m."Next"
+                             AND r."Date" = (SELECT min(o."Date") FROM first_read o WHERE o."Bank" = r."Bank")
+                            THEN r."Invested" END)) AS "Value"
+            FROM months m
+            CROSS JOIN first_read r
+            LEFT JOIN LATERAL (
+                SELECT b."Value"
+                FROM "BankInvestmentDaily" b
+                WHERE b."UserId" = @userId AND b."ExternalId" = r."ExternalId" AND b."Date" < m."Next"
+                ORDER BY b."Date" DESC
+                LIMIT 1
+            ) latest ON TRUE
+            GROUP BY m."Start"
+        ),
         held AS (
             SELECT m."Start",
                    (SELECT COALESCE(SUM(a."OpeningBalance"), 0) FROM included a)
@@ -193,10 +219,11 @@ public sealed class DashboardQueries(AppDbContext database)
         )
         SELECT to_char(h."Start", 'YYYY-MM') AS "Month",
                h."Value" AS "Accounts",
-               COALESCE(i."Value", 0) AS "Investments",
-               h."Value" + COALESCE(i."Value", 0) AS "Total"
+               COALESCE(i."Value", 0) + COALESCE(k."Value", 0) AS "Investments",
+               h."Value" + COALESCE(i."Value", 0) + COALESCE(k."Value", 0) AS "Total"
         FROM held h
         LEFT JOIN invested i ON i."Start" = h."Start"
+        LEFT JOIN at_banks k ON k."Start" = h."Start"
         ORDER BY h."Start"
         """;
 

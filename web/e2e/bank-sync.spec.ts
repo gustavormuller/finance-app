@@ -39,4 +39,12 @@ test('the owner links the bank and both balances are there, with nothing to conf
   await expect(page.getByRole('row', { name: /Padaria Central/ }).first()).toContainText('Alimentação');
   await expect(page.getByRole('row', { name: /Farmácia/ })).toContainText('Saúde');
   await expect(page.getByRole('row', { name: /Loja de Móveis/ })).toHaveCount(0);
+
+  // The cofrinho: the money a transfer took out of the account (spec 033 E2E test 8).
+  await page.goto('/investments');
+  const held = page.getByRole('list', { name: 'Renda fixa em Banco Azul' });
+  await expect(held).toContainText('CDB · 120% do CDI');
+  await expect(held).toContainText('1.050,25');
+  await page.goto('/');
+  await expect(page.getByTestId('hero-invested')).toContainText('1.050,25');
 });
