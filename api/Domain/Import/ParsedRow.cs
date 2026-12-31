@@ -10,8 +10,9 @@
 /// <param name="Amount">Signed, as the file wrote it; null when unparseable. Not yet rounded.</param>
 /// <param name="Currency">Null when the file does not say; the account's is assumed.</param>
 /// <param name="RawDescription">Untruncated, as it came from the file.</param>
-/// <param name="ExternalId">The OFX <c>FITID</c>; null for CSV.</param>
+/// <param name="ExternalId">The OFX <c>FITID</c> or the bank connection's id; null for CSV.</param>
 /// <param name="Issues">pt-BR, one per problem the parser found. Empty is not a promise of validity.</param>
+/// <param name="ProviderCategory">The bank connection's own category (030); null for a file.</param>
 public sealed record ParsedRow(
     int RowNumber,
     DateOnly? Date,
@@ -19,7 +20,8 @@ public sealed record ParsedRow(
     string? Currency,
     string RawDescription,
     string? ExternalId,
-    IReadOnlyList<string> Issues);
+    IReadOnlyList<string> Issues,
+    string? ProviderCategory = null);
 
 /// <summary>
 /// Every message a staged row can carry. They are rendered verbatim in the preview,

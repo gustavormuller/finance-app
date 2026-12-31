@@ -89,6 +89,7 @@ public sealed class ImportCommands(AppDbContext database)
             ImportBatchId = batch.Id,
             ExternalId = row.ExternalId is { } id && usedExternalIds.Add(id) ? id : null,
             NormalizedDescription = row.NormalizedDescription,
+            ProviderCategory = row.ProviderCategory,
         }).ToList();
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);

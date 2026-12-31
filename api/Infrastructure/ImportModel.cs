@@ -17,6 +17,8 @@ internal static class ImportModel
 
     private const int ExternalIdLength = 100;
 
+    private const int ProviderCategoryLength = 100;
+
     private const int ColumnReferenceLength = 100;
 
     /// <summary>Windows' MAX_PATH, which is as long as an uploaded name gets.</summary>
@@ -30,6 +32,7 @@ internal static class ImportModel
         {
             transaction.Property(entity => entity.ExternalId).HasMaxLength(ExternalIdLength);
             transaction.Property(entity => entity.NormalizedDescription).HasMaxLength(DescriptionLength);
+            transaction.Property(entity => entity.ProviderCategory).HasMaxLength(ProviderCategoryLength);
 
             // RESTRICT: undo deletes the transactions first, then the batch,
             // explicitly and in one database transaction. A cascade would let an
@@ -62,12 +65,12 @@ internal static class ImportModel
                 .HasForeignKey(entity => entity.AccountId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // One open batch per user, enforced by the database rather than by a
+            // One open batch per account (030), enforced by the database rather than by a
             // pre-check that races with a concurrent upload.
-            batch.HasIndex(entity => entity.UserId)
+            batch.HasIndex(entity => new { entity.UserId, entity.AccountId })
                 .IsUnique()
                 .HasFilter($"\"Status\" = {(int)ImportBatchStatus.Staged}")
-                .HasDatabaseName("IX_ImportBatches_UserId_Staged");
+                .HasDatabaseName("IX_ImportBatches_UserId_AccountId_Staged");
 
             // The history screen: this user's batches, newest first.
             batch.HasIndex(entity => new { entity.UserId, entity.CreatedAt })
@@ -84,6 +87,7 @@ internal static class ImportModel
             staged.Property(entity => entity.RawDescription).HasColumnType("text").IsRequired();
             staged.Property(entity => entity.NormalizedDescription).HasMaxLength(DescriptionLength);
             staged.Property(entity => entity.ExternalId).HasMaxLength(ExternalIdLength);
+            staged.Property(entity => entity.ProviderCategory).HasMaxLength(ProviderCategoryLength);
             staged.Property(entity => entity.Issues).HasColumnType("text");
 
             staged.HasOne<Domain.Identity.AppUser>()

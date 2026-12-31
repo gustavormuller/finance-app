@@ -10,6 +10,7 @@ using Finance.Api.Application.Transactions;
 using Finance.Api.Endpoints;
 using Finance.Api.Infrastructure;
 using Finance.Api.Infrastructure.Ai;
+using Finance.Api.Infrastructure.BankSync;
 using Finance.Api.Infrastructure.MarketData;
 using Microsoft.EntityFrameworkCore;
 
@@ -45,6 +46,9 @@ builder.Services.AddScoped<CategoryRules>();
 builder.Services.AddScoped<TransactionInputRules>();
 builder.Services.AddScoped<ImportStaging>();
 builder.Services.AddScoped<ImportCommands>();
+
+// 030: the owner's banks, read through Pluggy.
+builder.Services.AddBankSync();
 
 // 005's dashboard reads: Dapper on the context's connection (ARCHITECTURE.md section 6).
 builder.Services.AddScoped<DashboardQueries>();

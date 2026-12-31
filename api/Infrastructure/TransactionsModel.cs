@@ -20,6 +20,8 @@ internal static class TransactionsModel
 
     private const int NameLength = 100;
 
+    private const int ExternalIdLength = 100;
+
     private const string CurrencyColumnType = "char(3)";
 
     public static ModelBuilder ConfigureTransactions(this ModelBuilder modelBuilder)
@@ -41,6 +43,13 @@ internal static class TransactionsModel
             // Two accounts called "Nubank" under one user is a mistake every time.
             // Scoped to the user, so it says nothing about anyone else's names.
             account.HasIndex(entity => new { entity.UserId, entity.Name }).IsUnique();
+
+            // One bank account feeds one account: linked twice, every movement would
+            // count twice. Partial, so accounts with no link are unaffected.
+            account.Property(entity => entity.ExternalId).HasMaxLength(ExternalIdLength);
+            account.HasIndex(entity => new { entity.UserId, entity.ExternalId })
+                .IsUnique()
+                .HasFilter("\"ExternalId\" IS NOT NULL");
 
             // NOT NULL DEFAULT 0, so existing accounts start where they did —
             // their balance is the sum of their transactions.

@@ -147,12 +147,12 @@ public sealed class ImportPersistenceTests(PostgresFixture postgres)
 
     /// <summary>
     /// Spec integration test 46. The partial unique index, not a pre-check, is what
-    /// keeps a user to one open batch: a second Staged one is refused by the
-    /// database, a Committed one beside a Staged one is fine, and another user's
-    /// Staged batch is nobody's business.
+    /// keeps an account to one open batch: a second Staged one is refused by the
+    /// database, a Committed one beside a Staged one is fine, and another account's
+    /// Staged batch, of this user (030, decision 14) or another, is nobody's business.
     /// </summary>
     [Fact]
-    public async Task The_database_allows_one_staged_batch_per_user()
+    public async Task The_database_allows_one_staged_batch_per_account()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
 
@@ -164,8 +164,11 @@ public sealed class ImportPersistenceTests(PostgresFixture postgres)
         var (accountA, _) = await ImportFixtures.SeedAccountAndCategoryAsync(postgres.ConnectionString, userA.Id, cancellationToken);
         var (accountB, _) = await ImportFixtures.SeedAccountAndCategoryAsync(postgres.ConnectionString, userB.Id, cancellationToken);
 
+        var (otherOfA, _) = await ImportFixtures.SeedAccountAndCategoryAsync(postgres.ConnectionString, userA.Id, cancellationToken);
+
         await using var asA = TransactionsFixtures.ContextFor(postgres.ConnectionString, userA.Id);
 
+        asA.ImportBatches.Add(ImportFixtures.ABatch(userA.Id, otherOfA, fileName: "outra-conta.ofx"));
         asA.ImportBatches.Add(ImportFixtures.ABatch(userA.Id, accountA, ImportBatchStatus.Committed, "antigo.ofx"));
         var open = ImportFixtures.ABatch(userA.Id, accountA);
         asA.ImportBatches.Add(open);
@@ -192,7 +195,7 @@ public sealed class ImportPersistenceTests(PostgresFixture postgres)
         asA.ImportBatches.Add(ImportFixtures.ABatch(userA.Id, accountA, fileName: "terceiro.ofx"));
         await asA.SaveChangesAsync(cancellationToken);
 
-        Assert.Equal(3, await asA.ImportBatches.CountAsync(cancellationToken));
+        Assert.Equal(4, await asA.ImportBatches.CountAsync(cancellationToken));
     }
 
     /// <summary>

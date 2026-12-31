@@ -21,4 +21,7 @@ public enum CategorySource
 
     /// <summary>Chosen by the user in the preview.</summary>
     User = 4,
+
+    /// <summary>Between history and the default: the bank says the owner's own money moved (030).</summary>
+    Provider = 5,
 }

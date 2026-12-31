@@ -34,8 +34,11 @@ public sealed class StagedTransaction : IUserOwned
 
     public string? NormalizedDescription { get; set; }
 
-    /// <summary>The OFX <c>FITID</c>; null for CSV.</summary>
+    /// <summary>The OFX <c>FITID</c> or the bank connection's id; null for CSV.</summary>
     public string? ExternalId { get; set; }
+
+    /// <summary>The bank connection's own category, as sent (030); null for a file.</summary>
+    public string? ProviderCategory { get; set; }
 
     /// <summary>The suggestion, or the user's correction. Null when nothing resolved.</summary>
     public Guid? CategoryId { get; set; }
