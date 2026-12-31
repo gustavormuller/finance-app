@@ -538,7 +538,8 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
     private sealed record Held(decimal Total, List<HeldItem> Investments);
 
     private sealed record HeldItem(
-        string Id, string Bank, string Name, decimal? Rate, string? RateType, DateOnly? DueDate, decimal? Invested, decimal Value, decimal? Gain);
+        string Id, string Bank, string Name, decimal? Rate, string? RateType, DateOnly? DueDate, decimal? Invested, decimal Value, decimal? Gain,
+        int Deposits);
 
     private static async Task<Held> HeldAsync(SignedInUser user, CancellationToken ct) =>
         (await user.Client.GetFromJsonAsync<Held>("/api/investments/bank", ct))!;
@@ -562,12 +563,11 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
 
         var held = await HeldAsync(session.User, ct);
         Assert.Equal(1_060.36m, held.Total);
+        // 037 spec test 1: one bank, name and rate are one entry.
+        var one = Assert.Single(held.Investments);
         Assert.Equal(
-            [
-                new HeldItem("big", "Banco Azul", "CDB", 120m, "CDI", new DateOnly(2028, 12, 21), 1_000m, 1_050.26m, 50.26m),
-                new HeldItem("small", "Banco Azul", "CDB", 120m, "CDI", null, 10m, 10.10m, 0.10m),
-            ],
-            held.Investments);
+            new HeldItem(one.Id, "Banco Azul", "CDB", 120m, "CDI", new DateOnly(2028, 12, 21), 1_010m, 1_060.36m, 50.36m, 2),
+            one);
 
         // Yesterday's reading stays; today's is replaced, and the one gone is worth zero.
         await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
@@ -576,7 +576,8 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
         await SyncAsync(session.User, ct);
         await SyncAsync(session.User, ct);
 
-        Assert.Equal("small", Assert.Single((await HeldAsync(session.User, ct)).Investments).Id);
+        var left = Assert.Single((await HeldAsync(session.User, ct)).Investments);
+        Assert.Equal((one.Id, 1, 10.10m), (left.Id, left.Deposits, left.Value));
         Assert.Equal(
             [("big", 0m), ("big", 1_050.26m), ("small", 10.10m), ("small", 10.10m)],
             (await context.BankInvestmentDaily.ToListAsync(ct)).Select(row => (row.ExternalId, row.Value)).Order());
@@ -586,6 +587,36 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
         var synced = Assert.Single(await SyncAsync(session.User, ct));
         Assert.Equal((1, null), (synced.Added, synced.Problem));
         Assert.Equal(10.10m, (await HeldAsync(session.User, ct)).Total);
+    }
+
+    /// <summary>037 spec test 1.</summary>
+    [Fact]
+    public async Task Another_rate_or_another_bank_is_another_entry_and_an_unknown_cost_is_unknown_for_the_group()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var elsewhere = new Account("bank-2", "item-verde", "BANK", "Conta Verde", 1m);
+        var pluggy = new FakePluggy().With(Checking).With(elsewhere);
+        pluggy.Investments.AddRange(
+        [
+            new Investment("a", "item-azul", 30m, 25m, DueDate: "2029-01-05T03:00:00.000Z"),
+            new Investment("b", "item-azul", 20m, DueDate: "2028-06-05T03:00:00.000Z"),
+            new Investment("c", "item-azul", 40m, 35m, Rate: 110m),
+            new Investment("d", "item-verde", 5m, 5m),
+        ]);
+        await using var session = await OwnerAsync(pluggy, ct);
+        await CreateFromAsync(session.User, Checking, ct);
+        await CreateFromAsync(session.User, elsewhere, ct);
+
+        var held = (await HeldAsync(session.User, ct)).Investments;
+
+        Assert.Equal(
+            [
+                (120m, new DateOnly(2028, 6, 5), (decimal?)null, 50m, (decimal?)null, 2),
+                (110m, (DateOnly?)null, 35m, 40m, 5m, 1),
+                (120m, null, 5m, 5m, 0m, 1),
+            ],
+            held.Select(each => (each.Rate!.Value, each.DueDate, each.Invested, each.Value, each.Gain, each.Deposits)));
+        Assert.Equal(3, held.Select(each => each.Id).Distinct().Count());
     }
 
     /// <summary>033 spec test 3.</summary>

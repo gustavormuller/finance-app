@@ -8,7 +8,7 @@ namespace Finance.Api.Endpoints;
 /// <summary>034: the owner's Binance account. To anyone else, and where no key is configured, a 404.</summary>
 public static class BinanceEndpoints
 {
-    private sealed record Status(bool Imported);
+    private sealed record Status(bool Imported, IReadOnlyList<string> Problems);
 
     public static IEndpointRouteBuilder MapBinanceEndpoints(this IEndpointRouteBuilder routes)
     {
@@ -20,7 +20,8 @@ public static class BinanceEndpoints
                 ? await next(context)
                 : Results.NotFound());
 
-        binance.MapGet("/", async (BinanceImport import, CancellationToken ct) => Results.Ok(new Status(await import.ImportedAsync(ct))));
+        binance.MapGet("/", async (BinanceImport import, BinanceProblems problems, ICurrentUser user, CancellationToken ct) =>
+            Results.Ok(new Status(await import.ImportedAsync(ct), problems.Of(user.Id!.Value))));
 
         binance.MapPost("/", async (BinanceImport import, ICurrentUser user, ILoggerFactory loggers, CancellationToken ct) =>
         {
@@ -34,14 +35,7 @@ public static class BinanceEndpoints
 
                 return Results.Problem(
                     title: "Falha na conexão com a Binance",
-                    detail: failure.Failure switch
-                    {
-                        BinanceFailure.KeyRefused =>
-                            "A Binance recusou a chave de acesso. Crie uma nova, só de leitura, e atualize a configuração do aplicativo.",
-                        BinanceFailure.KeyTooStrong =>
-                            "A chave da Binance permite mais do que leitura, e por isso não foi usada. Deixe só a permissão de leitura.",
-                        _ => "Não foi possível falar com a Binance agora. Tente de novo em alguns minutos.",
-                    },
+                    detail: BinanceProblems.Sentence(failure.Failure),
                     statusCode: StatusCodes.Status502BadGateway);
             }
         });

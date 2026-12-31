@@ -1,4 +1,5 @@
-﻿using Finance.Api.Domain.Import;
+﻿using System.Globalization;
+using Finance.Api.Domain.Import;
 using Finance.Api.Domain.Investments;
 using Finance.Api.Domain.Transactions;
 using Finance.Api.Infrastructure;
@@ -18,7 +19,8 @@ public sealed record BankInvestmentView(
     decimal? Invested,
     decimal Value,
     decimal? Gain,
-    DateOnly Date);
+    DateOnly Date,
+    int Deposits);
 
 public sealed record BankInvestmentsView(decimal Total, IReadOnlyList<BankInvestmentView> Investments);
 
@@ -31,18 +33,36 @@ public sealed class BankInvestments(
     ILogger<BankInvestments> logger)
 {
     /// <summary>What is held now: the last reading of each, without the withdrawn ones.</summary>
+    public static async Task<List<BankInvestmentDaily>> HeldAsync(AppDbContext database, CancellationToken ct) =>
+        [.. (await LatestAsync(database, DateOnly.MaxValue, ct)).Where(row => row.Value != 0m)];
+
+    /// <summary>
+    /// What is held, one entry per bank, name, rate and kind of rate: every deposit into a
+    /// cofrinho is a CDB of its own, and the bank does not say which one it belongs to (037).
+    /// </summary>
     public async Task<BankInvestmentsView> ListAsync(CancellationToken ct)
     {
-        var held = (await LatestAsync(DateOnly.MaxValue, ct)).Where(row => row.Value != 0m).ToList();
+        var held = await HeldAsync(database, ct);
 
         return new BankInvestmentsView(
             held.Sum(row => row.Value),
             [.. held
-                .OrderBy(row => row.Bank, StringComparer.Ordinal)
-                .ThenByDescending(row => row.Value)
-                .Select(row => new BankInvestmentView(
-                    row.ExternalId, row.Bank, row.Name, row.Rate, row.RateType, row.DueDate,
-                    row.Invested, row.Value, row.Value - row.Invested, row.Date))]);
+                .GroupBy(row => (row.Bank, row.Name, row.Rate, row.RateType))
+                .Select(group =>
+                {
+                    var (bank, name, rate, rateType) = group.Key;
+                    var value = group.Sum(row => row.Value);
+                    // Unknown for one is unknown for the line: a partial cost would overstate the gain.
+                    var invested = group.All(row => row.Invested is not null) ? group.Sum(row => row.Invested) : null;
+
+                    return new BankInvestmentView(
+                        string.Create(CultureInfo.InvariantCulture, $"{bank}|{name}|{rate:0.############}|{rateType}"),
+                        bank, name, rate, rateType, group.Min(row => row.DueDate),
+                        invested, value, value - invested, group.Min(row => row.Date), group.Count());
+                })
+                .OrderBy(each => each.Bank, StringComparer.Ordinal)
+                .ThenByDescending(each => each.Value)
+                .ThenBy(each => each.Id, StringComparer.Ordinal)]);
     }
 
     /// <summary>
@@ -100,7 +120,7 @@ public sealed class BankInvestments(
             .ToList();
 
         // Withdrawn since the last day it was read, which has to be said once.
-        var gone = (await LatestAsync(today, ct))
+        var gone = (await LatestAsync(database, today, ct))
             .Where(row => row.Bank == bank && row.Value != 0m && rows.TrueForAll(now => now.ExternalId != row.ExternalId))
             .ToList();
         gone.ForEach(row => (row.Date, row.Value) = (today, 0m));
@@ -113,7 +133,7 @@ public sealed class BankInvestments(
     }
 
     /// <summary>The last reading of each investment before <paramref name="day"/>, not tracked.</summary>
-    private Task<List<BankInvestmentDaily>> LatestAsync(DateOnly day, CancellationToken ct) =>
+    private static Task<List<BankInvestmentDaily>> LatestAsync(AppDbContext database, DateOnly day, CancellationToken ct) =>
         database.BankInvestmentDaily
             .AsNoTracking()
             .Where(row => row.Date < day)

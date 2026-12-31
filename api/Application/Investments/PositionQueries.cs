@@ -33,13 +33,21 @@ public sealed record PositionView(
     decimal? RealisedBrl,
     decimal? DividendsBrl);
 
-/// <summary><c>GET /api/investments/summary</c>: the latest daily row of every held asset, added up.</summary>
+/// <summary>
+/// <c>GET /api/investments/summary</c>: the latest daily row of every held asset, plus the
+/// banks' fixed income (037), added up.
+/// </summary>
 /// <remarks>
 /// 016 adds the allocation by class and the latest USDBRL, which the screens convert with.
 /// They are init-only so 009's analysis input, which reads the totals alone, builds one as before.
 /// </remarks>
 public sealed record PortfolioSummary(decimal TotalBrl, decimal TotalCostBrl, decimal UnrealisedBrl)
 {
+    /// <summary>The positions alone, the total row of their table: the fixed income has no row there.</summary>
+    public decimal AssetsTotalBrl { get; init; }
+
+    public decimal AssetsUnrealisedBrl { get; init; }
+
     /// <summary>By value, highest first; a class worth zero is left out. Shares sum to exactly 1.</summary>
     public IReadOnlyList<AllocationView> Allocation { get; init; } = [];
 
@@ -48,7 +56,11 @@ public sealed record PortfolioSummary(decimal TotalBrl, decimal TotalCostBrl, de
 }
 
 /// <summary>One asset class's part of the summary's total.</summary>
-public sealed record AllocationView(MarketAssetClass Class, decimal ValueBrl, decimal Share);
+/// <param name="Class">
+/// A <see cref="MarketAssetClass"/> member, or <c>FixedIncome</c> for what the banks hold,
+/// which is not a class a market asset can have.
+/// </param>
+public sealed record AllocationView(string Class, decimal ValueBrl, decimal Share);
 
 /// <summary>BRL per US dollar, and the day of that rate.</summary>
 public sealed record UsdBrlView(decimal Rate, DateOnly Date);
@@ -60,6 +72,8 @@ public sealed class PositionQueries(AppDbContext db)
     private const int AverageCostPlaces = 8;
 
     private const int PercentPlaces = 4;
+
+    private const string FixedIncome = "FixedIncome";
 
     /// <summary>Every held asset, or only <paramref name="assetId"/>; by value, highest first, then ticker.</summary>
     public async Task<IReadOnlyList<PositionView>> ListAsync(CancellationToken cancellationToken, Guid? assetId = null)
@@ -111,7 +125,8 @@ public sealed class PositionQueries(AppDbContext db)
     /// <summary>
     /// Sums the latest <see cref="PortfolioDaily"/> row of each asset (spec test 26). An
     /// asset with no row yet adds nothing, and so does a position sold down to zero. The
-    /// same rows, by class, are the allocation.
+    /// same rows, by class, are the allocation. The banks' fixed income is one more class;
+    /// its cost is what was put in, and where that is unknown, its value, so no result.
     /// </summary>
     public async Task<PortfolioSummary> SummaryAsync(CancellationToken cancellationToken)
     {
@@ -128,14 +143,18 @@ public sealed class PositionQueries(AppDbContext db)
                     .Take(1)
                 select row)
             .ToListAsync(cancellationToken);
-        var total = latest.Sum(row => row.ValueBrl);
-        var cost = latest.Sum(row => row.CostBasisBrl);
+        var banks = await BankInvestments.HeldAsync(db, cancellationToken);
+        var assetsTotal = latest.Sum(row => row.ValueBrl);
+        var assetsCost = latest.Sum(row => row.CostBasisBrl);
+        var total = assetsTotal + banks.Sum(row => row.Value);
+        var cost = assetsCost + banks.Sum(row => row.Invested ?? row.Value);
 
         var classes = latest.GroupBy(row => row.Class)
-            .Select(group => (Class: group.Key, Value: group.Sum(row => row.ValueBrl)))
+            .OrderBy(group => group.Key)
+            .Select(group => (Class: group.Key.ToString(), Value: group.Sum(row => row.ValueBrl)))
+            .Append((Class: FixedIncome, Value: banks.Sum(row => row.Value)))
             .Where(item => item.Value > 0m)
             .OrderByDescending(item => item.Value)
-            .ThenBy(item => item.Class)
             .ToList();
         var shares = Shares.Of([.. classes.Select(item => item.Value)]);
 
@@ -147,6 +166,8 @@ public sealed class PositionQueries(AppDbContext db)
 
         return new PortfolioSummary(total, cost, total - cost)
         {
+            AssetsTotalBrl = assetsTotal,
+            AssetsUnrealisedBrl = assetsTotal - assetsCost,
             Allocation = [.. classes.Select((item, index) => new AllocationView(item.Class, item.Value, shares[index]))],
             UsdBrl = usdBrl,
         };

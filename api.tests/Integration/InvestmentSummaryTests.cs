@@ -113,7 +113,8 @@ public sealed class InvestmentSummaryTests(PostgresFixture postgres)
 
     /// <summary>016's summary: 007's totals, the allocation by class and the latest USDBRL.</summary>
     private sealed record FullSummaryItem(
-        decimal TotalBrl, decimal TotalCostBrl, decimal UnrealisedBrl, List<AllocationItem> Allocation, FxItem? UsdBrl);
+        decimal TotalBrl, decimal TotalCostBrl, decimal UnrealisedBrl, List<AllocationItem> Allocation, FxItem? UsdBrl,
+        decimal AssetsTotalBrl, decimal AssetsUnrealisedBrl);
 
     /// <summary>Spec 016 integration test 1.</summary>
     [Fact]
@@ -181,6 +182,46 @@ public sealed class InvestmentSummaryTests(PostgresFixture postgres)
             summaryA.Allocation);
         Assert.Equal(1m, summaryA.Allocation.Sum(item => item.Share));
         Assert.Empty(summaryB!.Allocation);
+    }
+
+    /// <summary>037 spec test 2.</summary>
+    [Fact]
+    public async Task The_summary_includes_the_banks_fixed_income_with_or_without_a_position()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var api = await StartAsync(postgres, ct);
+        var userA = await api.SignInAsync("holder", ct);
+        var userB = await api.SignInAsync("empty", ct);
+        await using (var context = api.Context(userA.Id))
+        {
+            BankInvestmentDaily Row(string id, int daysAgo, decimal value, decimal? invested) => new()
+            {
+                UserId = userA.Id, ExternalId = id, Date = Today.AddDays(-daysAgo), Bank = "Banco Azul", Name = "CDB",
+                Value = value, Invested = invested,
+            };
+            // The latest reading of each: one has no figure for what was put in, one was withdrawn.
+            context.AddRange(
+                Row("a", 1, 1m, 1m), Row("a", 0, 110m, 100m), Row("b", 0, 40m, null), Row("gone", 1, 70m, 60m), Row("gone", 0, 0m, 60m));
+            await context.SaveChangesAsync(ct);
+        }
+
+        var alone = await userA.Client.GetFromJsonAsync<FullSummaryItem>("/api/investments/summary", ct);
+
+        Assert.Equal((150m, 140m, 10m), (alone!.TotalBrl, alone.TotalCostBrl, alone.UnrealisedBrl));
+        Assert.Equal((0m, 0m), (alone.AssetsTotalBrl, alone.AssetsUnrealisedBrl));
+        Assert.Equal([new AllocationItem("FixedIncome", 150m, 1m)], alone.Allocation);
+
+        var petr4 = await api.HoldAsync(userA.Id, await api.CatalogueAsync("PETR4", ct), ct);
+        await WriteRowsAsync(api, petr4, (D, 10m, 450m, 400m));
+
+        var both = await userA.Client.GetFromJsonAsync<FullSummaryItem>("/api/investments/summary", ct);
+        var other = await userB.Client.GetFromJsonAsync<FullSummaryItem>("/api/investments/summary", ct);
+
+        Assert.Equal((600m, 540m, 60m), (both!.TotalBrl, both.TotalCostBrl, both.UnrealisedBrl));
+        Assert.Equal((450m, 50m), (both.AssetsTotalBrl, both.AssetsUnrealisedBrl));
+        Assert.Equal([new AllocationItem("StockBr", 450m, 0.75m), new AllocationItem("FixedIncome", 150m, 0.25m)], both.Allocation);
+        Assert.Equal(0m, other!.TotalBrl);
+        Assert.Empty(other.Allocation);
     }
 
     /// <summary>
