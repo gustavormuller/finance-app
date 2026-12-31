@@ -33,3 +33,20 @@ export const wholeMoney = (value: number) => value.toLocaleString('pt-BR', { max
 const seriesColours = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'];
 
 export const seriesColour = (index: number) => seriesColours[index] ?? 'var(--muted-foreground)';
+
+/**
+ * Each benchmark's own colour beside the portfolio, which keeps `--primary` (038, decision
+ * 1). By code, so a benchmark that is hidden or has no data never repaints the others.
+ */
+const benchmarkColours: Record<string, string> = {
+  CDI: 'var(--chart-2)',
+  IPCA: 'var(--chart-4)',
+  USDBRL: 'var(--chart-dollar)',
+  IVVB11: 'var(--chart-5)',
+};
+
+export const lineColourOf = (key: string) =>
+  key === 'portfolio' ? 'var(--primary)' : (benchmarkColours[key] ?? 'var(--muted-foreground)');
+
+/** The one dash every benchmark shares; the portfolio's line is solid. */
+export const BENCHMARK_DASH = '5 3';

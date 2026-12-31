@@ -199,14 +199,13 @@ export const movementKinds: MovementKind[] = ['Buy', 'Sell', 'Dividend', 'Jcp', 
 /** Keyed by the code the returns API sends. The names are spec 008's configuration labels. */
 const benchmarkLabels: Record<string, string> = {
   CDI: 'CDI',
-  SELIC: 'SELIC',
-  IPCA6: 'IPCA + 6%',
+  IPCA: 'IPCA',
   USDBRL: 'Dólar',
   IVVB11: 'S&P 500 (IVVB11)',
 };
 
 /** The order benchmarks are listed and drawn in: the spec's configuration order. */
-export const benchmarkCodes = ['CDI', 'SELIC', 'IPCA6', 'USDBRL', 'IVVB11'];
+export const benchmarkCodes = ['CDI', 'IPCA', 'USDBRL', 'IVVB11'];
 
 /** A benchmark's name on screen; an unknown code is shown as sent rather than hidden. */
 export function benchmarkLabel(code: string): string {
@@ -223,13 +222,18 @@ export function benchmarkShortLabel(code: string): string {
 }
 
 export const returnsPeriodLabels: Record<ReturnsPeriodKind, string> = {
-  inception: 'Desde o início',
+  '30d': '30 dias',
+  '3m': '3 meses',
+  '6m': '6 meses',
   ytd: 'No ano',
-  '12m': '12 meses',
+  '12m': '1 ano',
+  '3y': '3 anos',
+  '5y': '5 anos',
+  inception: 'Desde o início',
   custom: 'Personalizado',
 };
 
-export const returnsPeriods: ReturnsPeriodKind[] = ['inception', 'ytd', '12m', 'custom'];
+export const returnsPeriods: ReturnsPeriodKind[] = ['30d', '3m', '6m', 'ytd', '12m', '3y', '5y', 'inception', 'custom'];
 
 /** 026's periods, short as a finance page writes them; `comparePeriodTitles` spells each out. */
 export const comparePeriodLabels: Record<ComparePeriodKind, string> = {
@@ -270,7 +274,6 @@ export const compareCurrencies: CompareCurrency[] = ['original', 'BRL', 'USD'];
  */
 export const compareBenchmarks: { code: string; name: string; description: string }[] = [
   { code: 'CDI', name: 'CDI', description: 'Taxa DI, acumulada' },
-  { code: 'SELIC', name: 'SELIC', description: 'Taxa Selic, acumulada' },
   { code: 'IPCA', name: 'IPCA', description: 'Inflação oficial, acumulada' },
   { code: 'USDBRL', name: 'Dólar (PTAX)', description: 'Reais por dólar, do Banco Central' },
   { code: 'IVVB11', name: 'S&P 500 (IVVB11)', description: 'ETF do S&P 500 negociado em reais' },

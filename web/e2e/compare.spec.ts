@@ -191,6 +191,8 @@ test('the search, six series at most, a period with no data, a refused period an
   const unpriced = uniqueTicker('CMN');
   await page.goto('/market-data');
   await registerAsset(page, unpriced, 'Brapi', 'StockBr', 'BRL');
+  const spare = uniqueTicker('CMS');
+  await registerAsset(page, spare, 'Brapi', 'StockBr', 'BRL');
 
   await page.goto('/compare');
   const search = page.getByRole('searchbox', { name: 'Buscar ativo ou índice' });
@@ -208,9 +210,10 @@ test('the search, six series at most, a period with no data, a refused period an
   await expect(row(page, unpriced)).toContainText('Sem dados no período');
 
   // Six at most.
-  for (const benchmark of ['CDI', 'SELIC', 'IPCA', 'S&P 500 (IVVB11)']) {
+  for (const benchmark of ['CDI', 'IPCA', 'S&P 500 (IVVB11)']) {
     await pick(page, benchmark.split(' ')[0]!, benchmark);
   }
+  await pick(page, spare, spare);
   await expect(search).toBeDisabled();
   await expect(page.getByText('Até 6 séries por comparação. Remova uma para escolher outra.')).toBeVisible();
   await page.getByRole('button', { name: 'Remover IPCA' }).click();

@@ -542,7 +542,7 @@ Normalize everything to base 100 on the date of the first contribution:
 
 - Portfolio (TWR)
 - Accumulated CDI
-- IPCA + 6%
+- IPCA
 - IVVB11 (S&P 500 proxy in BRL, with FX effect)
 - PTAX dollar
 

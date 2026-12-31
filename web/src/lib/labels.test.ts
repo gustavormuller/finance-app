@@ -27,7 +27,7 @@ describe('movementKindLabels', () => {
 
 describe('benchmarkLabel', () => {
   it('names each of 008\'s benchmark codes as the spec does, in the order they are shown', () => {
-    expect(benchmarkCodes.map(benchmarkLabel)).toEqual(['CDI', 'SELIC', 'IPCA + 6%', 'Dólar', 'S&P 500 (IVVB11)']);
+    expect(benchmarkCodes.map(benchmarkLabel)).toEqual(['CDI', 'IPCA', 'Dólar', 'S&P 500 (IVVB11)']);
   });
 
   it('shows an unknown code as sent', () => {
@@ -38,9 +38,14 @@ describe('benchmarkLabel', () => {
 describe('returnsPeriodLabels', () => {
   it('names every period in Portuguese, in the order the selector offers them', () => {
     expect(returnsPeriods.map((period) => returnsPeriodLabels[period])).toEqual([
-      'Desde o início',
+      '30 dias',
+      '3 meses',
+      '6 meses',
       'No ano',
-      '12 meses',
+      '1 ano',
+      '3 anos',
+      '5 anos',
+      'Desde o início',
       'Personalizado',
     ]);
   });

@@ -59,6 +59,27 @@ public sealed class ReturnsEndpointTests(PostgresFixture postgres)
         Assert.Equal(inception.Period, twelve!.Period);
     }
 
+    /// <summary>Spec 038 test 3; the message an unknown one gets names them all.</summary>
+    [Fact]
+    public async Task Each_preset_is_accepted_and_an_unknown_one_is_refused_naming_them()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var api = await StartAsync(postgres, ct, ReturnsFixtures.ClockOn(MidYear));
+        var user = await api.SignInAsync("investor", ct);
+        await HeldSinceNovemberAsync(api, user.Id, ct);
+
+        foreach (var (period, days) in new[] { ("30d", 30), ("3m", 92), ("6m", 182), ("3y", 239), ("5y", 239) })
+        {
+            var body = await user.Client.GetFromJsonAsync<ReturnsBody>("/api/returns/portfolio?period=" + period, ct);
+            Assert.Equal(days, body!.Period!.Days);
+        }
+
+        using var response = await user.Client.GetAsync("/api/returns/portfolio?period=weekly", ct);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemBody>(ct);
+        var message = Assert.Single(problem!.Errors["period"]);
+        Assert.All(["(30d)", "(3m)", "(6m)", "(ytd)", "(12m)", "(3y)", "(5y)", "(inception)", "(custom)"], code => Assert.Contains(code, message));
+    }
+
     /// <summary>Spec integration test 29.</summary>
     [Fact]
     public async Task A_from_before_the_first_movement_is_clamped_to_it()
@@ -126,6 +147,7 @@ public sealed class ReturnsEndpointTests(PostgresFixture postgres)
 
     [Theory]
     [InlineData("period=weekly", "period")]
+    [InlineData("period=1y", "period")]
     [InlineData("period=ytd&from=2026-01-01", "period")]
     [InlineData("from=2026-13-01", "from")]
     [InlineData("to=30/06/2026", "to")]

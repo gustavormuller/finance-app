@@ -38,9 +38,12 @@ export function validateCompareSearch(search: Record<string, unknown>): CompareS
   };
 }
 
+/** No longer offered (038, decision 5); a saved address that names it opens without it. */
+const WITHDRAWN = 'benchmark:SELIC';
+
 /** The keys in `series`, in order, each once. */
 export function seriesKeys(series: string | undefined): string[] {
-  return [...new Set((series ?? '').split(',').map((key) => key.trim()).filter(Boolean))];
+  return [...new Set((series ?? '').split(',').map((key) => key.trim()).filter((key) => key && key !== WITHDRAWN))];
 }
 
 /** The period the page is on: the one in the address, custom when only dates are, else the default. */
