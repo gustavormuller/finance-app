@@ -106,4 +106,17 @@ public sealed class DescriptionNormalizerTests
     [Fact]
     public void Whitespace_runs_including_tabs_and_newlines_collapse_to_one_space() =>
         Assert.Equal("A B C", DescriptionNormalizer.Normalize("A \t B\r\n  C"));
+
+    /// <summary>041 spec test 1.</summary>
+    [Theory]
+    [InlineData("PIX recebido", true)]
+    [InlineData("Pix Recebido 30/11", true)]
+    [InlineData("Transferência Recebida", true)]
+    [InlineData("Devolução de recebimento via PIX", true)]
+    [InlineData("PIX enviado Loja", false)]
+    [InlineData("Transferência Recebida|Maria", false)]
+    [InlineData("Mercado", false)]
+    [InlineData("", false)]
+    public void A_description_with_only_the_operation_names_nobody(string raw, bool expected) =>
+        Assert.Equal(expected, DescriptionNormalizer.NamesNobody(DescriptionNormalizer.Normalize(raw)));
 }

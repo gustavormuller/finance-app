@@ -56,6 +56,7 @@ Each spec contains:
 | 034 | binance-import | purchases on Binance become movements, by a read-only key |
 | 035 | binance-deposits | a Pix that deposits at Binance is a transfer, not spending |
 | 040 | money-in | a refund or a friend's share lowers the expenses, and the company's money has its own category |
+| 041 | generic-descriptions | correcting one "PIX recebido" does not decide the category of the next ones |
 
 One number per session set. If a feature needs more than three sessions, it was scoped
 too large — split it.

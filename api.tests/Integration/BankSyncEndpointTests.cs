@@ -290,6 +290,38 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
         Assert.Equal(filed, await FiledAsync(session.User, ct));
     }
 
+    /// <summary>041 spec test 2.</summary>
+    [Fact]
+    public async Task A_choice_for_a_pix_that_names_nobody_does_not_reach_the_next_one()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string pix = "Transfer - PIX";
+        var pluggy = new FakePluggy().With(
+            Checking,
+            new Row("a", 5_000m, "PIX recebido", Category: pix),
+            new Row("b", -80m, "PIX enviado Maria", Category: pix));
+        await using var session = await OwnerAsync(pluggy, ct);
+        await CreateFromAsync(session.User, Checking, ct);
+        await RecategoriseAsync(session.User, "a", "Transferência", ct);
+        await RecategoriseAsync(session.User, "b", "Moradia", ct);
+
+        pluggy.Rows[Checking.Id].AddRange(
+        [
+            new Row("c", 1_200m, "PIX recebido", Category: pix),
+            new Row("d", -90m, "PIX enviado Maria", Category: pix),
+        ]);
+        await SyncAsync(session.User, ct);
+
+        Assert.Equal(
+            [
+                ("a", "Transferência", CategorySource.User),
+                ("b", "Moradia", CategorySource.User),
+                ("c", "Outras receitas", CategorySource.Default),
+                ("d", "Moradia", CategorySource.History),
+            ],
+            await FiledAsync(session.User, ct));
+    }
+
     /// <summary>032 spec test 6.</summary>
     [Fact]
     public async Task Rows_from_before_are_refiled_and_the_ones_the_person_filed_are_not()

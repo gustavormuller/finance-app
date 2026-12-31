@@ -226,7 +226,11 @@ public sealed class ImportStaging(AppDbContext database)
         var defaultExpense = Default(DefaultCategories.OtherExpenseName);
         var defaultIncome = Default(DefaultCategories.OtherIncomeName);
 
-        var keys = rows.Select(row => row.NormalizedDescription!).Distinct().ToList();
+        var keys = rows
+            .Select(row => row.NormalizedDescription!)
+            .Distinct()
+            .Where(key => !DescriptionNormalizer.NamesNobody(key))
+            .ToList();
 
         // The most recent committed transaction per normalized description, one the person
         // filed before any other, decided in the database rather than by fetching every match.

@@ -978,7 +978,7 @@ Portfolio value per day is expensive to compute on demand and mandatory for TWR.
 Editing an old movement triggers `rebuild-snapshots-from(date)`.
 *Consequence:* the table can be truncated and rebuilt at any time without loss.
 
-### ADR-012 — Cascading categorization with AI on the last rung *(amended in 030, 032, 035, 036 and 040)*
+### ADR-012 — Cascading categorization with AI on the last rung *(amended in 030, 032, 035, 036, 040 and 041)*
 User rule → normalized description history → AI. ~90% stops before the AI.
 It is the cascade, not the batching, that keeps the AI cost negligible.
 *Requires:* description normalization (stripping digits, dates, IDs) for rung 2 to work.
@@ -987,6 +987,7 @@ It is the cascade, not the batching, that keeps the AI cost negligible.
 **Amendment (035).** An exchange that lists its own deposits outranks what the bank calls them: the matching row is a transfer. A person's choice still wins.
 **Amendment (036).** Two more facts outrank what the bank calls a row: money out that a linked card received as the payment of its bill is a transfer, and a Pix from the owner at a bank listed in `Pluggy:SalaryBanks` is salary. A person's choice still wins.
 **Amendment (040).** Money in is told apart the same way, before income is assumed: a card's refund goes to the expense it gives back, a small Pix from a person is a reimbursement, savings coming back are a transfer, and the owner's company (`Pluggy:Companies`) has its own income category. An expense category therefore holds positive amounts, and its total is what was spent less what came back.
+**Amendment (041).** Rung 2 is skipped for a description that says only the operation ("PIX recebido"): it is the same for every payer, so a choice made for one says nothing about the next.
 
 ### ADR-013 — LGPD enters the roadmap before public release
 With users outside the known circle, the project becomes the controller of third-party financial data. A privacy policy, a legal basis and working account deletion stop being optional.
