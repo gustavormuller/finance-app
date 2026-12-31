@@ -55,7 +55,10 @@ step "starting API at $API_URL"
 # Refused outside Development too.
 # Pluggy__* and Auth__AllowedEmails: the bank sync reads web/e2e/pluggy-stub.mjs with made-up
 # credentials, over whatever real ones the developer's user secrets hold (030).
+# ConnectionStrings__Default: its own database. The default one, in the user secrets, holds
+# the owner's real accounts, and this run signs up a user per test.
 ASPNETCORE_ENVIRONMENT=Development \
+  ConnectionStrings__Default="${ConnectionStrings__Default:-Host=localhost;Port=5432;Database=financas_e2e;Username=dev;Password=dev}" \
   MarketData__ScheduledSync=false \
   MarketData__FakeProviders=true \
   Ai__FakeProvider=true \

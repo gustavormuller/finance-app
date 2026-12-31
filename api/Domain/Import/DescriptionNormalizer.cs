@@ -13,6 +13,8 @@ namespace Finance.Api.Domain.Import;
 /// one pass because none of them can produce input for an earlier one, and the
 /// result is the same as running them in sequence. Idempotent by construction: the
 /// output contains only letters and single spaces, which every step leaves alone.
+/// A description that is nothing but digits is kept: the ride app "99" is a merchant,
+/// not an id, and would otherwise be an empty description (030).
 /// <para>
 /// Accents are stripped with an explicit table rather than <c>FormD</c>
 /// normalization, because the API runs with <c>InvariantGlobalization</c> and
@@ -30,6 +32,13 @@ public static class DescriptionNormalizer
         if (string.IsNullOrWhiteSpace(raw))
         {
             return "";
+        }
+
+        var trimmed = raw.Trim();
+
+        if (trimmed.Length <= MaxLength && trimmed.All(char.IsDigit))
+        {
+            return trimmed;
         }
 
         var upper = raw.ToUpperInvariant();
