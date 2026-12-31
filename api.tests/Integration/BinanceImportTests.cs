@@ -1,13 +1,15 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
+using Finance.Api.Domain.Import;
 using Finance.Api.Domain.Investments;
+using Finance.Api.Domain.Transactions;
 using Finance.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using static Finance.Api.Tests.Integration.FakeBinance;
 
 namespace Finance.Api.Tests.Integration;
 
-/// <summary>034 spec tests 2 to 8, against <see cref="FakeBinance"/> and a real PostgreSQL.</summary>
+/// <summary>034 spec tests 2 to 8 and 035's, against <see cref="FakeBinance"/> and a real PostgreSQL.</summary>
 [Collection(nameof(PostgresCollection))]
 public sealed class BinanceImportTests(PostgresFixture postgres)
 {
@@ -144,6 +146,51 @@ public sealed class BinanceImportTests(PostgresFixture postgres)
         await using var context = session.Context();
         Assert.Equal(2, await context.Movements.CountAsync(ct));
         Assert.Single(await context.Assets.ToListAsync(ct));
+    }
+
+    /// <summary>035 spec test 2.</summary>
+    [Fact]
+    public async Task A_deposit_at_the_bank_becomes_a_transfer_unless_a_person_chose()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var binance = ABitcoinBuyer();
+        long At(int day) => new DateTimeOffset(2026, 3, day, 15, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        binance.Deposits.AddRange(
+        [
+            new("5000", "Successful", At(2)), new("700", "Successful", At(3)), new("400", "Successful", At(4)),
+            new("50", "Successful", At(5)), new("900", "Expired", At(6)),
+        ]);
+        await using var session = await OwnerAsync(binance, ct);
+        await using var context = session.Context();
+        var leisure = await context.Categories.SingleAsync(category => category.Name == "Lazer", ct);
+        var account = new Account
+        {
+            Id = Guid.NewGuid(), UserId = session.User.Id, Name = "Banco", Type = AccountType.Checking, Currency = "BRL",
+            ExternalId = "bank", CreatedAt = DateTimeOffset.UtcNow,
+        };
+        Transaction Row(string id, int day, decimal amount, CategorySource source = CategorySource.Provider, string sent = "Gaming") => new()
+        {
+            Id = Guid.NewGuid(), UserId = session.User.Id, AccountId = account.Id, CategoryId = leisure.Id, Date = new(2026, 3, day),
+            Description = "PIX ENVIADO", Money = new Money(amount, "BRL"), ExternalId = id, ProviderCategory = sent,
+            CategorySource = source, CreatedAt = DateTimeOffset.UtcNow,
+        };
+        context.Add(account);
+        context.AddRange(
+            Row("deposit", 3, -5_000m), Row("chosen", 3, -700m, CategorySource.User), Row("cofrinho", 4, -400m, sent: "Investments"),
+            Row("small", 5, -50m), Row("expired", 6, -900m), Row("purchase", 2, -4_999m));
+        await context.SaveChangesAsync(ct);
+
+        await ImportAsync(session, ct);
+
+        context.ChangeTracker.Clear();
+        var moved = await context.Transactions.Where(row => row.CategoryId != leisure.Id).ToListAsync(ct);
+        Assert.Equal("deposit", Assert.Single(moved).ExternalId);
+        Assert.Equal("Transferência", (await context.Categories.SingleAsync(category => category.Id == moved[0].CategoryId, ct)).Name);
+        Assert.Equal(CategorySource.Provider, moved[0].CategorySource);
+
+        // 035 spec test 3.
+        binance.DepositsBroken = true;
+        Assert.Single(await ImportAsync(session, ct));
     }
 
     [Theory]

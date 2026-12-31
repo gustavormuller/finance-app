@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Finance.Api.Domain.Import;
 using Finance.Api.Domain.Investments;
 using Microsoft.Extensions.Options;
 
@@ -64,6 +65,32 @@ public sealed class BinanceAccount(HttpClient http, IOptions<BinanceOptions> opt
 
     private sealed record Trade(
         long Id, long OrderId, decimal Qty, decimal QuoteQty, decimal Commission, string CommissionAsset, long Time, bool IsBuyer);
+
+    private sealed record FiatOrder(string FiatCurrency, decimal Amount, string Status, long CreateTime);
+
+    private sealed record FiatOrders(IReadOnlyList<FiatOrder>? Data);
+
+    /// <summary>The deposits and withdrawals in BRL that went through (035), the latest 500 of each.</summary>
+    public async Task<IReadOnlyList<ExchangeTransfer>> GetTransfersAsync(DateOnly from, CancellationToken ct)
+    {
+        var transfers = new List<ExchangeTransfer>();
+        var begin = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).ToUnixTimeMilliseconds();
+        var end = clock.GetUtcNow().ToUnixTimeMilliseconds();
+
+        foreach (var (type, sign) in new[] { (0, -1), (1, 1) })
+        {
+            var read = await SignedAsync<FiatOrders>(
+                "sapi/v1/fiat/orders",
+                string.Create(CultureInfo.InvariantCulture, $"transactionType={type}&beginTime={begin}&endTime={end}&rows=500"), ct);
+
+            transfers.AddRange((read.Data ?? [])
+                .Where(order => order is { Status: "Successful", FiatCurrency: "BRL" })
+                .Select(order => new ExchangeTransfer(
+                    BankRows.DayOf(DateTimeOffset.FromUnixTimeMilliseconds(order.CreateTime)), sign * order.Amount)));
+        }
+
+        return transfers;
+    }
 
     /// <exception cref="BinanceException">The key can do more than read, or was refused.</exception>
     public async Task EnsureReadOnlyAsync(CancellationToken ct)

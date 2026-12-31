@@ -24,6 +24,15 @@ internal sealed class FakeBinance
 
     public Dictionary<string, List<Trade>> Trades { get; } = [];
 
+    public sealed record Order(string Amount, string Status, long CreateTime)
+    {
+        public string FiatCurrency => "BRL";
+    }
+
+    public List<Order> Deposits { get; } = [];
+
+    public bool DepositsBroken { get; set; }
+
     /// <summary>Permissions beyond reading.</summary>
     public string? Allows { get; set; }
 
@@ -94,6 +103,10 @@ internal sealed class FakeBinance
                 return Json(HttpStatusCode.OK, permissions);
             case "/api/v3/account":
                 return Json(HttpStatusCode.OK, new { balances = Balances.Select(held => new { asset = held.Key, free = held.Value, locked = "0.00000000" }) });
+            case "/sapi/v1/fiat/orders":
+                return DepositsBroken
+                    ? Json(HttpStatusCode.TooManyRequests, new { })
+                    : Json(HttpStatusCode.OK, new { data = query["transactionType"] == "0" ? Deposits : [] });
             case "/api/v3/myTrades":
                 var from = long.Parse(query["fromId"]!, CultureInfo.InvariantCulture);
                 return Json(HttpStatusCode.OK, Trades.GetValueOrDefault(query["symbol"]!, []).Where(trade => trade.Id >= from).Take(BinanceAccount.PageSize));
