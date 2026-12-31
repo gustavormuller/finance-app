@@ -51,6 +51,9 @@ Each spec contains:
 | 029 | categorisation-evals | each way of categorising measured on the owner's labels: accuracy, cost, latency |
 | 030 | bank-sync | PicPay and Nubank through Pluggy into the import preview; sign-in for the owner only |
 | 031 | automatic-bank-sync | the bank sync runs and saves by itself; a card's balance is what is owed |
+| 032 | bank-categories | the bank's own category files the row, and who chose it is kept |
+| 033 | bank-investments | the fixed income behind the cofrinhos, in Investimentos and the net worth |
+| 034 | binance-import | purchases on Binance become movements, by a read-only key |
 
 One number per session set. If a feature needs more than three sessions, it was scoped
 too large — split it.
