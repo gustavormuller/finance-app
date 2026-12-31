@@ -27,6 +27,21 @@ public static class DescriptionNormalizer
     /// <summary>Matches the <c>NormalizedDescription</c> column.</summary>
     public const int MaxLength = 300;
 
+    /// <summary>What a bank writes when it does not say who is on the other side.</summary>
+    private static readonly HashSet<string> OperationsOnly =
+    [
+        "PIX RECEBIDO", "PIX ENVIADO",
+        "TED RECEBIDA", "TED ENVIADA",
+        "TRANSFERENCIA RECEBIDA", "TRANSFERENCIA ENVIADA",
+        "TRANSFERENCIA RECEBIDA PELO PIX", "TRANSFERENCIA ENVIADA PELO PIX",
+        "DEVOLUCAO DE RECEBIMENTO VIA PIX",
+    ];
+
+    /// <summary>
+    /// The same for every payer, so the category of one row says nothing about the next (041).
+    /// </summary>
+    public static bool NamesNobody(string normalized) => OperationsOnly.Contains(normalized);
+
     public static string Normalize(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
