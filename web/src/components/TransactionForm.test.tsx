@@ -41,7 +41,7 @@ const categories: Category[] = [
   },
 ];
 
-async function fillAndSubmit(amount: string, categoryId: string, direction?: 'Saída' | 'Entrada') {
+async function fillAndSubmit(amount: string, categoryId: string, direction?: 'Saída' | 'Entrada' | 'Reembolso') {
   const onSubmit = vi.fn();
   const user = userEvent.setup();
 
@@ -159,15 +159,40 @@ describe('TransactionForm', () => {
     expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ categoryId: 'cat-transfer', amount });
   });
 
-  /** For Income and Expense the kind still decides, so there is nothing to choose. */
-  it('offers no direction for an Income or Expense category', async () => {
+  /** 040 spec test 6. */
+  it('submits a refund as a positive amount in its expense category', async () => {
+    const onSubmit = await fillAndSubmit('42.90', 'cat-expense', 'Reembolso');
+
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ categoryId: 'cat-expense', amount: 42.9 });
+  });
+
+  it('opens an existing refund as one', () => {
+    render(
+      <TransactionForm
+        accounts={accounts}
+        categories={categories}
+        submitLabel="Salvar"
+        onSubmit={vi.fn()}
+        defaultValues={{ categoryId: 'cat-expense', amount: '42.90', direction: 'in' }}
+      />,
+    );
+
+    expect(screen.getByRole('radio', { name: 'Reembolso' })).toBeChecked();
+  });
+
+  /** An Income only arrives; an Expense asks its own question, and is money spent by default. */
+  it('asks each kind only what it leaves open', async () => {
     const user = userEvent.setup();
 
     render(
       <TransactionForm accounts={accounts} categories={categories} submitLabel="Salvar" onSubmit={vi.fn()} />,
     );
 
+    await user.selectOptions(screen.getByLabelText('Categoria'), 'cat-income');
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+
     await user.selectOptions(screen.getByLabelText('Categoria'), 'cat-expense');
+    expect(screen.getByRole('radio', { name: 'Gasto' })).toBeChecked();
     expect(screen.queryByRole('radio', { name: 'Saída' })).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText('Categoria'), 'cat-transfer');

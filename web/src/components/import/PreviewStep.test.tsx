@@ -130,9 +130,10 @@ describe('PreviewStep', () => {
 
   /**
    * A Transfer category takes any sign (005 amendment 1), so Transferência is offered
-   * next to the kind the sign implies, on a leaving row and an arriving one alike.
+   * on a leaving row and an arriving one alike. Money in may be a refund, so it takes an
+   * expense category too (040); money out is never income.
    */
-  it('offers only categories of the kind that agrees with the sign, plus Transfer', () => {
+  it('offers every category on money in, and no income one on money out', () => {
     renderStep([
       row({ id: 'r1', rowNumber: 1, status: 'Ready', amount: -10 }),
       row({ id: 'r2', rowNumber: 2, status: 'Ready', amount: 10, categoryId: 'cat-income' }),
@@ -147,6 +148,8 @@ describe('PreviewStep', () => {
       'Transferência',
     ]);
     expect(Array.from(income.querySelectorAll('option')).map((option) => option.textContent)).toEqual([
+      'Alimentação',
+      'Outros',
       'Outras receitas',
       'Transferência',
     ]);

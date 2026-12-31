@@ -204,9 +204,8 @@ export default function PreviewStep({
 }
 
 /**
- * Only categories whose kind agrees with the row's sign are offered: the API
- * refuses the others (003, rule 3), so there is no point listing them. A Transfer
- * category takes either sign, so it is offered on every row.
+ * An income category refuses money out (003, rule 3), so those are not offered on it.
+ * Money in takes any: it may be a refund, which an expense category accepts (040).
  */
 function CategoryCell({
   row,
@@ -225,7 +224,7 @@ function CategoryCell({
     return <span className="text-muted-foreground text-sm">{name ?? '—'}</span>;
   }
 
-  const kind = row.amount < 0 ? 'Expense' : 'Income';
+  const moneyIn = row.amount > 0;
 
   return (
     <div className="flex items-center gap-1.5">
@@ -237,7 +236,7 @@ function CategoryCell({
         onChange={(event) => onPatchRow(row, { categoryId: event.target.value })}
       >
         {categories
-          .filter((category) => category.kind === kind || category.kind === 'Transfer')
+          .filter((category) => moneyIn || category.kind !== 'Income')
           .map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}

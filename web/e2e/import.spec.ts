@@ -280,18 +280,15 @@ test('the review lets a duplicate in, leaves a row out, refiles one and filters 
   const counts = page.getByTestId('preview-counts');
   await expect(counts).toHaveText(/8 prontas · 1 duplicadas · 2 inválidas · 8 a importar/);
 
-  // A row is offered the categories its sign allows, and Transferência, which takes either.
+  // Money out is never income; money in may be a refund, so it takes any category (040).
   const offered = async (text: string) =>
     (await stagedRow(page, 'Ready', text).getByRole('combobox').locator('option').allTextContents()).sort();
-  expect(await offered('CONTA DE LUZ CEMIG')).toEqual(
-    [
-      'Alimentação', 'Compras', 'Lazer', 'Moradia', 'Outros', 'Saúde', 'Serviços', 'Taxas e impostos',
-      'Transferência', 'Transporte', 'Viagem',
-    ].sort(),
-  );
-  expect(await offered('EMPRESA XYZ LTDA')).toEqual(
-    ['Outras receitas', 'Rendimentos', 'Salário', 'Transferência'].sort(),
-  );
+  const notIncome = [
+    'Alimentação', 'Compras', 'Lazer', 'Moradia', 'Outros', 'Saúde', 'Serviços', 'Taxas e impostos',
+    'Transferência', 'Transporte', 'Viagem',
+  ];
+  expect(await offered('CONTA DE LUZ CEMIG')).toEqual([...notIncome].sort());
+  expect(await offered('EMPRESA XYZ LTDA')).toEqual([...notIncome, 'Outras receitas', 'Rendimentos', 'Salário'].sort());
 
   // Each change is saved before the next: the rows are disabled until it is. A click and
   // not uncheck(): the tick follows the query cache a moment after the click, not in it.

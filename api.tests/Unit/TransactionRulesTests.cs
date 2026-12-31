@@ -13,13 +13,13 @@ public sealed class TransactionRulesTests
     /// <summary>
     /// Spec unit test 7, all four combinations. Also 005's unit test 4: Income and
     /// Expense behave exactly as in 003 now that a third kind exists. This is the rule that stops
-    /// "Salary: -3000" and "Rent: +1200" ever reaching the database.
+    /// "Salary: -3000" ever reaching the database. A positive expense is a refund (040, test 1).
     /// </summary>
     [Theory]
     [InlineData(CategoryKind.Income, 3000, true)]
     [InlineData(CategoryKind.Income, -3000, false)]
     [InlineData(CategoryKind.Expense, -1200, true)]
-    [InlineData(CategoryKind.Expense, 1200, false)]
+    [InlineData(CategoryKind.Expense, 1200, true)]
     public void Sign_must_agree_with_the_category_kind(CategoryKind kind, int amount, bool allowed)
     {
         var violation = TransactionRules.ValidateSign(amount, kind);

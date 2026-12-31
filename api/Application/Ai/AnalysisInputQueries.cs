@@ -67,7 +67,8 @@ public sealed class AnalysisInputQueries(
 
         return [.. rows
             .GroupBy(row => row.NormalizedDescription ?? DescriptionNormalizer.Normalize(row.Description))
-            .Where(group => group.Key.Length > 0)
+            // Money only received is a refund or a friend's share, and may name who sent it (040).
+            .Where(group => group.Key.Length > 0 && group.Any(row => row.Amount < 0m))
             .Select(group => new AnalysisMerchant(group.Key, 0m - group.Sum(row => row.Amount), group.Count()))
             .OrderByDescending(merchant => merchant.Spent)
             .ThenBy(merchant => merchant.Name, StringComparer.Ordinal)

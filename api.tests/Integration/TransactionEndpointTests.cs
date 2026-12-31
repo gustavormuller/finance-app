@@ -116,7 +116,7 @@ public sealed class TransactionEndpointTests(PostgresFixture postgres)
     [InlineData("Income", 3000, false)]
     [InlineData("Income", -3000, true)]
     [InlineData("Expense", -1200, false)]
-    [InlineData("Expense", 1200, true)]
+    [InlineData("Expense", 1200, false)]
     public async Task Sign_must_agree_with_the_category_kind(string kind, int amount, bool refused)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -232,8 +232,8 @@ public sealed class TransactionEndpointTests(PostgresFixture postgres)
             TransactionsFixtures.TransactionBody(accountId, categoryId, 0.001m, date: "1899-12-31"),
             new() { ["amount"] = ["O valor não pode ser zero."], ["date"] = [$"A data deve estar entre 01/01/1900 e {latest}."] });
         await Refused(
-            TransactionsFixtures.TransactionBody(accountId, categoryId, 12m),
-            new() { ["amount"] = ["Uma categoria de despesa exige um valor negativo."] });
+            TransactionsFixtures.TransactionBody(accountId, await user.CreateCategoryAsync("Bônus", "Income", null, cancellationToken), -12m),
+            new() { ["amount"] = ["Uma categoria de receita exige um valor positivo."] });
     }
 
     /// <summary>Spec integration test 12. Both ends of the range are inclusive.</summary>

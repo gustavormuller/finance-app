@@ -15,10 +15,11 @@ interface TransactionFormValues {
   categoryId: string;
   /**
    * Unsigned, as typed. The sign comes from the category's kind, never the keyboard —
-   * except for a Transfer, which has no direction of its own (005 amendment 1).
+   * except for a Transfer, which has no direction of its own (005 amendment 1), and an
+   * Expense that is money back (040).
    */
   amount: string;
-  /** A Transfer's sign: `out` leaves the account, `in` arrives. Ignored for other kinds. */
+  /** `out` leaves the account, `in` arrives. Ignored for Income. */
   direction: 'out' | 'in';
   date: string;
   description: string;
@@ -80,7 +81,7 @@ const schema = z.object({
  * category's kind, so "Salary: −3000" is not a mistake the interface lets you make.
  * The API enforces the same rule; this keeps the user from ever meeting it.
  * A Transfer has no direction of its own, so for one the form asks: Saída or
- * Entrada.
+ * Entrada. An Expense is money spent unless the form is told it is a refund.
  *
  * Native `select` rather than the Radix one: `optgroup` gives the spec's "grouped by
  * kind" for free, with the platform's own accessibility and its own mobile picker.
@@ -123,8 +124,8 @@ export default function TransactionForm({
       accountId: values.accountId,
       categoryId: values.categoryId,
       // The whole point of the unsigned field: direction is the category's to decide,
-      // and only a Transfer hands that decision back to the user.
-      amount: isNegative(category, values.direction) ? -magnitude : magnitude,
+      // and only Income leaves nothing to ask.
+      amount: category?.kind !== 'Income' && values.direction === 'out' ? -magnitude : magnitude,
       currency: account?.currency ?? 'BRL',
       date: values.date,
       description: values.description.trim(),
@@ -163,17 +164,19 @@ export default function TransactionForm({
         )}
       </Field>
 
-      {selectedKind === 'Transfer' && (
+      {selectedKind && selectedKind !== 'Income' && (
         <fieldset className="grid gap-2 sm:col-span-2">
-          <legend className="mb-2 text-sm leading-none font-medium">Direção</legend>
+          <legend className="mb-2 text-sm leading-none font-medium">
+            {selectedKind === 'Transfer' ? 'Direção' : 'Tipo'}
+          </legend>
           <div className="flex gap-4 text-sm">
             <label className="flex items-center gap-2">
               <input type="radio" value="out" {...register('direction')} />
-              Saída
+              {selectedKind === 'Transfer' ? 'Saída' : 'Gasto'}
             </label>
             <label className="flex items-center gap-2">
               <input type="radio" value="in" {...register('direction')} />
-              Entrada
+              {selectedKind === 'Transfer' ? 'Entrada' : 'Reembolso'}
             </label>
           </div>
         </fieldset>
@@ -214,17 +217,6 @@ export default function TransactionForm({
       </div>
     </form>
   );
-}
-
-function isNegative(category: Category | undefined, direction: 'out' | 'in'): boolean {
-  switch (category?.kind) {
-    case 'Expense':
-      return true;
-    case 'Transfer':
-      return direction === 'out';
-    default:
-      return false;
-  }
 }
 
 /**

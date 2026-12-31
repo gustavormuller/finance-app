@@ -92,6 +92,10 @@ function Ring({ rows }: { rows: CategoryTotal[] }) {
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" className="shrink-0">
       <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--secondary)" strokeWidth={stroke} />
       {rows.map((row, index) => {
+        if (row.share === 0) {
+          return null;
+        }
+
         const dash = Math.max(row.share * circumference - gap, 0.5);
 
         return (

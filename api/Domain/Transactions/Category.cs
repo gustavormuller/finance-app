@@ -1,4 +1,4 @@
-namespace Finance.Api.Domain.Transactions;
+﻿namespace Finance.Api.Domain.Transactions;
 
 /// <summary>
 /// What a transaction was for. Exactly two levels: a category is either a parent or a
@@ -20,7 +20,8 @@ public sealed class Category : IUserOwned
 
     /// <summary>
     /// A child's kind must equal its parent's, and the sign of every transaction filed
-    /// under it must agree with it. A transfer takes either sign.
+    /// under it must agree with it. A transfer takes either sign, and so does an expense: a
+    /// refund (040).
     /// </summary>
     public CategoryKind Kind { get; set; }
 

@@ -30,11 +30,11 @@ public sealed class AnalysisInputQueriesTests(PostgresFixture postgres)
         var input = await AggregatesAsync(factory, a, ct);
 
         Assert.Equal(
-            [new MonthTotals("2026-03", 0m, -100.00m), new MonthTotals("2026-04", 0m, -200.00m), new MonthTotals("2026-05", 5000.00m, -310.00m)],
+            [new MonthTotals("2026-03", 0m, -100.00m), new MonthTotals("2026-04", 0m, -200.00m), new MonthTotals("2026-05", 5000.00m, -298.00m)],
             input.Months);
         Assert.Equal(
             [("2026-03", "Alimentação", -100.00m), ("2026-04", "Alimentação", -200.00m), ("2026-05", "Alimentação", -230.00m),
-             ("2026-05", "Lazer", -80.00m), ("2026-05", "Salário", 5000.00m)],
+             ("2026-05", "Lazer", -68.00m), ("2026-05", "Salário", 5000.00m)],
             input.Categories.Select(category => (category.Month, category.Name, category.Amount)).OrderBy(entry => entry.Month).ThenBy(entry => entry.Name));
         Assert.Equal(
             [
@@ -44,7 +44,7 @@ public sealed class AnalysisInputQueriesTests(PostgresFixture postgres)
             ],
             input.Merchants.OrderByDescending(merchant => merchant.Spent));
         Assert.Equal(["Nubank", "Wise"], input.Accounts.Select(account => account.Name));
-        Assert.Equal(1000.00m - 100.00m - 200.00m - 310.00m + 5000.00m - 300.00m, input.BalanceTotalBrl);
+        Assert.Equal(1000.00m - 100.00m - 200.00m - 298.00m + 5000.00m - 300.00m, input.BalanceTotalBrl);
         Assert.Equal(0m, input.Investments.TotalBrl);
     }
 
@@ -93,6 +93,8 @@ public sealed class AnalysisInputQueriesTests(PostgresFixture postgres)
         Add(context, brl, categories["Alimentação"], -30.00m, new DateOnly(2026, 5, 21), "Padaria do Zé 99", normalized: false);
         Add(context, brl, categories["Lazer"], -80.00m, new DateOnly(2026, 5, 22), "CINEMARK 1234");
         Add(context, brl, categories["Salário"], 5000.00m, new DateOnly(2026, 5, 5), "PIX RECEBIDO MARIA 123.456.789-00");
+        // 040 spec test 10: a refund lowers the total, and one of a friend names nobody.
+        Add(context, brl, categories["Lazer"], 12.00m, new DateOnly(2026, 5, 23), "Transferência Recebida MARIA");
         Add(context, brl, categories["Alimentação"], -300.00m, new DateOnly(2026, 6, 1), "PAG*IFOOD 01/06");
         Add(context, usd, categories["Alimentação"], -50.00m, new DateOnly(2026, 5, 10), "AMAZON US");
         await context.SaveChangesAsync(ct);
