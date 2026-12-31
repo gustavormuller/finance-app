@@ -29,7 +29,14 @@ internal sealed class FakePluggy : HttpMessageHandler
         string Status = "POSTED",
         string CurrencyCode = "BRL",
         decimal? AmountInAccountCurrency = null,
-        CardMetadata? CreditCardMetadata = null);
+        CardMetadata? CreditCardMetadata = null,
+        PaymentData? PaymentData = null);
+
+    public sealed record PaymentData(PaymentParty? Payer);
+
+    public sealed record PaymentParty(string? RoutingNumberISPB);
+
+    public static PaymentData PixFrom(string ispb) => new(new PaymentParty(ispb));
 
     public sealed record CardMetadata(int TotalInstallments, string? BillPostDate);
 

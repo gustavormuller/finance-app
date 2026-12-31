@@ -28,5 +28,8 @@ public sealed class OwnMoneyTests
         BankRow[] rows = [new(Guid.NewGuid(), Day(2), -5_000.01m), new(Guid.NewGuid(), Day(2), 5_000m), new(Guid.NewGuid(), Day(4), -5_000m)];
 
         Assert.Empty(OwnMoney.Match([new(Day(2), -5_000m)], rows));
+
+        // 036 spec test 1: as many days as the caller allows.
+        Assert.Equal([rows[2].Id], OwnMoney.Match([new(Day(2), -5_000m)], rows, daysApart: 2));
     }
 }

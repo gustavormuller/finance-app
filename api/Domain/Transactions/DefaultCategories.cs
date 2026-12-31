@@ -21,6 +21,8 @@ public static class DefaultCategories
     /// <summary>Where an imported income lands when nothing in history says otherwise.</summary>
     public const string OtherIncomeName = "Outras receitas";
 
+    public const string SalaryName = "Salário";
+
     /// <summary>
     /// Money moving between the user's own accounts: counted in balances, never
     /// as income or expense.
@@ -29,7 +31,7 @@ public static class DefaultCategories
 
     public static readonly IReadOnlyList<(string Name, CategoryKind Kind)> All =
     [
-        ("Salário", CategoryKind.Income),
+        (SalaryName, CategoryKind.Income),
         ("Rendimentos", CategoryKind.Income),
         (OtherIncomeName, CategoryKind.Income),
         ("Moradia", CategoryKind.Expense),
