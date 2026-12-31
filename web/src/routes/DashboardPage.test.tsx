@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CategoryTotal, DashboardSummary, MonthTotals, NetWorthPoint } from '@/api/finance';
+import type { AccountType, CategoryTotal, DashboardSummary, MonthTotals, NetWorthPoint } from '@/api/finance';
 import { routeTree } from '@/routeTree';
 import '@/test-routes';
 import { stubFetch, type SeenRequest } from '@/test-utils';
@@ -203,7 +203,7 @@ describe('DashboardPage', () => {
     stubApi({ monthly: series(() => ({ income: 0, expense: 0 })) });
     renderDashboard();
 
-    expect(await screen.findByTestId('total-balance')).toHaveTextContent('1.000,00');
+    expect(await screen.findByTestId('total-balance')).toHaveTextContent('2.500,00');
     expect(screen.queryByTestId('dashboard-empty')).not.toBeInTheDocument();
   });
 
@@ -262,7 +262,8 @@ describe('DashboardPage', () => {
     stubApi();
     renderDashboard();
 
-    expect(within(await screen.findByTestId('total-balance')).getByTestId('amount')).toHaveTextContent(/^\+1\.000,00$/);
+    expect(within(await screen.findByTestId('total-balance')).getByTestId('amount')).toHaveTextContent(/^\+2\.500,00$/);
+    expect(screen.getByTestId('hero-cards')).toHaveTextContent('Cartões a pagar R$ −1.500,00');
 
     const invested = screen.getByTestId('hero-invested');
     expect(invested).toHaveTextContent('investido R$ +25.300,00');
@@ -275,6 +276,38 @@ describe('DashboardPage', () => {
 
     expect(within(await screen.findByTestId('net-worth-total')).getByTestId('amount')).toHaveTextContent('+1.000,00');
     expect(screen.queryByTestId('hero-invested')).not.toBeInTheDocument();
+  });
+
+  /** Spec 037 web test 7. */
+  it('says what is in accounts and what the cards are owed apart, and only accounts when none owes', async () => {
+    const account = (accountId: string, type: AccountType, balance: number) => ({
+      accountId,
+      name: accountId,
+      type,
+      currency: 'BRL',
+      balance,
+      excludedFromTotal: false,
+    });
+    const withCard = (card: number, total: number) => ({
+      summary: {
+        balances: [account('a', 'Checking', 1000.3), account('c', 'CreditCard', card)],
+        total,
+        month: { income: 0, expense: 0, net: 0 },
+      },
+    });
+    stubApi(withCard(-80.5, 919.8));
+    renderDashboard();
+
+    expect(within(await screen.findByTestId('total-balance')).getByTestId('amount')).toHaveTextContent(/^\+1\.000,30$/);
+    expect(screen.getByTestId('hero-cards')).toHaveTextContent('Cartões a pagar R$ −80,50');
+
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+    stubApi(withCard(20, 1020.3));
+    renderDashboard();
+
+    expect(within(await screen.findByTestId('total-balance')).getByTestId('amount')).toHaveTextContent(/^\+1\.020,30$/);
+    expect(screen.queryByTestId('hero-cards')).not.toBeInTheDocument();
   });
 
   /** Spec 014 web unit test 11. */

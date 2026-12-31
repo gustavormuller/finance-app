@@ -14,17 +14,20 @@ import { useDisplayCurrency } from '@/components/investments/useDisplayCurrency'
 import PageHeader from '@/components/PageHeader';
 import ReturnsHero from '@/components/returns/ReturnsHero';
 import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 /**
  * `/investments`, laid out by 016's design P1: how the portfolio is doing first, then
  * what is held. The returns lead; the positions table and "Adicionar ativo" follow
- * under "Posições". With nothing held there are no returns to show.
+ * under "Posições". With nothing held there are no returns to show; the banks' fixed
+ * income alone is still invested (037).
  */
 export default function InvestmentsPage() {
   const display = useDisplayCurrency();
   const positions = usePositions().data ?? [];
   const summary = usePortfolioSummary().data;
   const valued = positions.some((position) => position.quantity !== 0 && position.valueBrl !== null);
+  const fixedIncome = summary?.allocation.some((item) => item.class === 'FixedIncome');
 
   return (
     <section className="grid gap-6 [&>*]:min-w-0">
@@ -46,9 +49,11 @@ export default function InvestmentsPage() {
 
       {positions.length > 0 && <ReturnsHero currency={display.chosen} />}
 
-      {valued && summary && (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] [&>*]:min-w-0">
-          <Contributors positions={positions} display={display} />
+      {(valued || fixedIncome) && summary && (
+        <div
+          className={cn('grid items-start gap-6 [&>*]:min-w-0', valued && 'lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]')}
+        >
+          {valued && <Contributors positions={positions} display={display} />}
           <Holdings summary={summary} display={display} />
         </div>
       )}

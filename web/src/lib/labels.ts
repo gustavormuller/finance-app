@@ -1,5 +1,6 @@
 import type {
   AccountType,
+  AllocationClass,
   AmountCulture,
   AnalysisStatus,
   CategoryKind,
@@ -112,6 +113,12 @@ export const marketAssetClassLabels: Record<MarketAssetClass, string> = {
   Crypto: 'Criptomoeda',
   Index: 'Índice',
   Currency: 'Câmbio',
+};
+
+/** The classes of the allocation: the market's, and the banks' fixed income (037). */
+export const allocationClassLabels: Record<AllocationClass, string> = {
+  ...marketAssetClassLabels,
+  FixedIncome: 'Renda fixa',
 };
 
 export const marketAssetClasses: MarketAssetClass[] = ['StockBr', 'Fii', 'EtfBr', 'Bdr', 'StockUs', 'Crypto', 'Index', 'Currency'];

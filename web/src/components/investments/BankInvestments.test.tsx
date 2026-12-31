@@ -9,7 +9,7 @@ import BankInvestments from './BankInvestments';
 
 const cdb: BankInvestment = {
   id: 'i1', bank: 'Banco Azul', name: 'CDB', rate: 120, rateType: 'CDI', dueDate: '2028-12-21',
-  invested: 1000, value: 1050.26, gain: 50.26, date: '2026-12-31',
+  invested: 1000, value: 1050.26, gain: 50.26, date: '2026-12-31', deposits: 1,
 };
 
 const show = (investments: BankInvestment[], total: number) => {
@@ -38,6 +38,17 @@ it('groups by bank, with the rate, the due date, the value and the gain', async 
   expect(row).toMatch(/50,26 \(.*5,0/);
   expect(plain(screen.getByRole('list', { name: 'Renda fixa em Banco Verde' }))).toBe('CDBR$ 10,00');
   expect(plain(screen.getByTestId('bank-investments-total'))).toBe('R$ 1.060,26');
+});
+
+/** Spec 037 web test 4. */
+it('says how many deposits a line has and when the first is due', async () => {
+  show([{ ...cdb, deposits: 4, dueDate: '2028-09-14' }, { ...cdb, id: 'i2', bank: 'Banco Verde', deposits: 3, dueDate: null }], 2100.52);
+
+  const azul = await screen.findByRole('list', { name: 'Renda fixa em Banco Azul' });
+  expect(plain(azul)).toContain('4 depósitos · o primeiro vence em 14/09/2028');
+  const verde = plain(screen.getByRole('list', { name: 'Renda fixa em Banco Verde' }));
+  expect(verde).toContain('3 depósitos');
+  expect(verde).not.toContain('vence');
 });
 
 it('draws nothing when the banks hold nothing', async () => {

@@ -243,7 +243,9 @@ test('a credit card in debt counts against the total, an account in dollars stay
 
   await page.goto('/');
 
-  await expect(stat(page, 'total-balance')).toHaveText('+500,00');
+  // 037: what the card is owed is said apart, and the total is the same.
+  await expect(stat(page, 'total-balance')).toHaveText('+1.000,00');
+  await expect(page.getByTestId('hero-cards')).toHaveText(/Cartões a pagar R\$\s*−500,00/);
   await expect(stat(page, 'net-worth-total')).toHaveText('+500,00');
   await expect(accountBalance(page, 'Cartão')).toHaveText('−500,00');
   await expect(page.locator('[data-testid^="account-balance-"]').filter({ hasText: 'Cartão' })).toContainText('Cartão de crédito');

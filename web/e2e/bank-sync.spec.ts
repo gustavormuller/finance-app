@@ -45,6 +45,10 @@ test('the owner links the bank and both balances are there, with nothing to conf
   const held = page.getByRole('list', { name: 'Renda fixa em Banco Azul' });
   await expect(held).toContainText('CDB · 120% do CDI');
   await expect(held).toContainText('1.050,25');
+  // 037: with no position at all, it is still what is invested.
+  await expect(page.getByTestId('holdings-total')).toHaveText(/1\.050,25/);
+  await expect(page.getByTestId('allocation-FixedIncome')).toContainText('Renda fixa');
   await page.goto('/');
+  await expect(page.getByTestId('hero-cards')).toContainText('80,50');
   await expect(page.getByTestId('hero-invested')).toContainText('1.050,25');
 });

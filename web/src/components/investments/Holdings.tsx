@@ -2,7 +2,7 @@ import type { PortfolioSummary } from '@/api/finance';
 import Card from '@/components/Card';
 import SectionHeading from '@/components/dashboard/SectionHeading';
 import { seriesColour } from '@/lib/chart';
-import { marketAssetClassLabels } from '@/lib/labels';
+import { allocationClassLabels } from '@/lib/labels';
 import { formatShare } from '@/lib/money';
 import { cn } from '@/lib/utils';
 
@@ -63,7 +63,7 @@ export default function Holdings({ summary, display }: { summary: PortfolioSumma
             {summary.allocation.map((item, index) => (
               <li key={item.class} data-testid={`allocation-${item.class}`} className="flex items-center gap-2.5 text-sm">
                 <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[3px]" style={{ background: seriesColour(index) }} />
-                <span className="min-w-0 flex-1 truncate">{marketAssetClassLabels[item.class]}</span>
+                <span className="min-w-0 flex-1 truncate">{allocationClassLabels[item.class]}</span>
                 <span className="text-muted-foreground tabular-nums">{formatShare(item.share)}</span>
                 <span className="w-24 text-right font-semibold tabular-nums">{display.compactMoney(item.valueBrl)}</span>
               </li>
