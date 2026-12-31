@@ -621,11 +621,14 @@ export interface BankAccounts {
 export interface BankSyncResult {
   accountId: string;
   accountName: string;
+  /** The file in review that held this account back; null otherwise. */
   batchId: string | null;
-  ready: number;
-  duplicates: number;
+  added: number;
+  removed: number;
   invalid: number;
   pending: number;
+  /** What a card charges only on later bills; part of no balance. */
+  laterInstalments: number;
   problem: string | null;
 }
 

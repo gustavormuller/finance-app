@@ -17,8 +17,8 @@ import { useBankAccounts } from './queries';
 const when = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 /**
- * "Bancos conectados" (030): the accounts still to be linked, the update, and what it
- * brought to each account. Nothing at all where the API knows no bank connection.
+ * "Bancos conectados" (030, 031): the accounts still to be linked, when the banks were last
+ * read, an update on demand, and what it brought to each account. Nothing at all where the API knows no bank connection.
  */
 export default function BankSync({ accounts }: { accounts: Account[] }): React.JSX.Element | null {
   const queryClient = useQueryClient();
@@ -26,17 +26,13 @@ export default function BankSync({ accounts }: { accounts: Account[] }): React.J
 
   const link = useMutation({
     mutationFn: ({ externalId, to }: { externalId: string; to: BankLink }) => api.linkBankAccount(externalId, to),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['bank-accounts'] }),
-        queryClient.invalidateQueries({ queryKey: ['accounts'] }),
-        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-      ]),
+    // The link brings the account's history with it, which every figure is made of.
+    onSuccess: () => queryClient.invalidateQueries(),
   });
 
   const sync = useMutation({
     mutationFn: api.syncBanks,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['imports'] }),
+    onSuccess: () => queryClient.invalidateQueries(),
   });
 
   if (!banks.data && !banks.isError) {
@@ -57,10 +53,11 @@ export default function BankSync({ accounts }: { accounts: Account[] }): React.J
             Bancos conectados
           </h3>
           <p className="text-muted-foreground text-sm">{readLine(listed)}</p>
+          <p className="text-muted-foreground text-sm">Os lançamentos entram sozinhos, sem precisar confirmar.</p>
         </div>
         <Button disabled={busy || linkedIds.size === 0 || unlinked.length === listed.length} onClick={() => sync.mutate()}>
-          <RefreshCw aria-hidden="true" className={cn(sync.isPending && 'animate-spin')} />
-          {sync.isPending ? 'Atualizando…' : 'Atualizar bancos'}
+          <RefreshCw aria-hidden="true" className={cn(busy && 'animate-spin')} />
+          {busy ? 'Atualizando…' : 'Atualizar bancos'}
         </Button>
       </div>
 
@@ -169,15 +166,18 @@ function readLine(accounts: BankAccount[]): string {
 
 const count = (value: number, one: string, many: string) => (value === 0 ? [] : [`${value} ${value === 1 ? one : many}`]);
 
-/** "12 novos, 3 pendentes". The rows already here are no news, so they are not mentioned. */
-function outcome({ ready, invalid, pending, problem }: BankSyncResult): string {
+/** "12 novos, 1 removido · R$ 90,00 em parcelas futuras". What was already here is no news. */
+function outcome({ added, removed, invalid, pending, laterInstalments, problem }: BankSyncResult): string {
   if (problem) {
     return problem;
   }
 
-  return [
-    ...(ready + invalid === 0 ? ['nada novo'] : count(ready, 'novo', 'novos')),
-    ...count(invalid, 'inválido', 'inválidos'),
+  const news = [
+    ...(added + removed + invalid === 0 ? ['nada novo'] : count(added, 'novo', 'novos')),
+    ...count(removed, 'removido', 'removidos'),
+    ...count(invalid, 'não importado', 'não importados'),
     ...count(pending, 'pendente', 'pendentes'),
   ].join(', ');
+
+  return laterInstalments > 0 ? `${news} · ${formatMoney(laterInstalments, 'BRL')} em parcelas futuras` : news;
 }

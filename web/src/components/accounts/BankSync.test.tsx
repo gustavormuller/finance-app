@@ -27,17 +27,18 @@ const result = (change: Partial<BankSyncResult>): BankSyncResult => ({
   accountId: 'acc-1',
   accountName: 'Minha conta',
   batchId: null,
-  ready: 0,
-  duplicates: 0,
+  added: 0,
+  removed: 0,
   invalid: 0,
   pending: 0,
+  laterInstalments: 0,
   problem: null,
   ...change,
 });
 
 const section = () => screen.findByRole('region', { name: 'Bancos conectados' });
 
-/** Spec 030, "UI behaviour". */
+/** Specs 030 and 031, "UI behaviour". */
 describe('BankSync', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -89,7 +90,7 @@ describe('BankSync', () => {
     ]);
   });
 
-  it('says what an update brought to each account and leads to the review', async () => {
+  it('says what an update brought to each account and leads to a file in review', async () => {
     const user = userEvent.setup();
     stubAccountsApi(
       { accounts: [mine], banks: { accounts: [bank('b-1', { accountId: 'acc-1' })], problems: [] } },
@@ -97,9 +98,9 @@ describe('BankSync', () => {
         request.method === 'POST'
           ? {
               body: [
-                result({ batchId: 'batch-1', ready: 12, pending: 3, duplicates: 40 }),
-                result({ accountId: 'acc-3', accountName: 'Cartão', duplicates: 9 }),
-                result({ accountId: 'acc-4', accountName: 'Outro', problem: 'Não foi possível ler esta conta.' }),
+                result({ batchId: 'batch-1', problem: 'Há uma importação em revisão nesta conta.' }),
+                result({ accountId: 'acc-3', accountName: 'Cartão', added: 12, removed: 1, laterInstalments: 90.5 }),
+                result({ accountId: 'acc-4', accountName: 'Outro', pending: 3 }),
               ],
             }
           : undefined,
@@ -111,9 +112,9 @@ describe('BankSync', () => {
 
     const lines = await within(banks).findAllByTestId('bank-sync-result');
     expect(lines.map((line) => line.textContent)).toEqual([
-      'Minha conta: 12 novos, 3 pendentes Revisar',
-      'Cartão: nada novo',
-      'Outro: Não foi possível ler esta conta.',
+      'Minha conta: Há uma importação em revisão nesta conta. Revisar',
+      expect.stringMatching(/^Cartão: 12 novos, 1 removido · R\$\s90,50 em parcelas futuras$/),
+      'Outro: nada novo, 3 pendentes',
     ]);
 
     await user.click(within(lines[0]!).getByRole('link', { name: 'Revisar Minha conta' }));
