@@ -9,12 +9,16 @@ namespace Finance.Api.Domain.Import;
 /// </summary>
 public static class BankCategories
 {
+    public const string SamePerson = "Same person transfer";
+
+    public const string BillPayment = "Credit card payment";
+
     private static readonly Dictionary<string, string> Names = Table(
         // The owner's own money changing place: neither income nor spending (030, decision 12).
         (DefaultCategories.TransferName,
         [
-            "Same person transfer", "Same person transfer - CASH", "Same person transfer - PIX", "Same person transfer - TED",
-            "Credit card payment", "Investments", "Automatic investment", "Fixed income", "Mutual funds", "Variable income",
+            SamePerson, "Same person transfer - CASH", "Same person transfer - PIX", "Same person transfer - TED",
+            BillPayment, "Investments", "Automatic investment", "Fixed income", "Mutual funds", "Variable income",
         ]),
         ("Salário", ["Salary"]),
         ("Rendimentos", ["Proceeds interests and dividends"]),

@@ -34,7 +34,7 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
         public ValueTask DisposeAsync() => Factory.DisposeAsync();
     }
 
-    private async Task<Session> OwnerAsync(FakePluggy pluggy, CancellationToken ct, ILoggerProvider? logs = null)
+    private async Task<Session> OwnerAsync(FakePluggy pluggy, CancellationToken ct, ILoggerProvider? logs = null, string? salaryBank = null)
     {
         var email = $"owner-{Guid.NewGuid():N}@example.com";
         var factory = new IdentityApiFactory(
@@ -47,7 +47,7 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
                     services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace).AddProvider(logs));
                 }
             },
-            settings: Settings(email));
+            settings: new Dictionary<string, string?>(Settings(email)) { ["Pluggy:SalaryBanks:Banco Cinza"] = salaryBank ?? "" });
         var client = await factory.CreateSignedInClientAsync(email, "Owner", ct);
         var me = await client.GetFromJsonAsync<TransactionsFixtures.Created>("/api/auth/me", ct);
 
@@ -335,6 +335,89 @@ public sealed class BankSyncEndpointTests(PostgresFixture postgres)
 
         await RecategoriseAsync(session.User, "a", "Lazer", ct);
         Assert.Equal([("a", "Lazer", CategorySource.User)], await FiledAsync(session.User, ct));
+    }
+
+    /// <summary>036 spec test 2.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_payment_of_a_linked_cards_bill_is_a_transfer(bool cardFirst)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Row Paid(string id, decimal amount, int day, string category = "Transfers") =>
+            new(id, amount, $"Pagamento {id}", $"2026-03-{day:00}T15:00:00.000Z", category);
+        var pluggy = new FakePluggy()
+            .With(Checking,
+                Paid("bill", -300m, 13), Paid("elsewhere", -70m, 10), Paid("late", -80m, 14), Paid("mine", -90m, 10), Paid("refund", 300m, 10))
+            // On a card Pluggy sends money in as negative.
+            .With(Card,
+                Paid("c-bill", -300m, 10, "Credit card payment"), Paid("c-late", -80m, 10, "Credit card payment"),
+                Paid("c-mine", -90m, 10, "Credit card payment"), Paid("c-other", -70m, 10, "Shopping"));
+        await using var session = await OwnerAsync(pluggy, ct);
+        foreach (var account in cardFirst ? new[] { Card, Checking } : [Checking, Card])
+        {
+            await CreateFromAsync(session.User, account, ct);
+        }
+
+        var filed = (await FiledAsync(session.User, ct)).ToDictionary(row => row.Id);
+        Assert.Equal(("bill", "Transferência", CategorySource.Provider), filed["bill"]);
+        Assert.Equal("Transferência", filed["mine"].Category);
+        Assert.Equal("Outros", filed["elsewhere"].Category);
+        Assert.Equal("Outros", filed["late"].Category);
+        Assert.Equal("Outras receitas", filed["refund"].Category);
+
+        await RecategoriseAsync(session.User, "mine", "Lazer", ct);
+        await SyncAsync(session.User, ct);
+        filed = (await FiledAsync(session.User, ct)).ToDictionary(row => row.Id);
+        Assert.Equal(("mine", "Lazer", CategorySource.User), filed["mine"]);
+        Assert.Equal("Transferência", filed["bill"].Category);
+    }
+
+    /// <summary>036 spec test 3.</summary>
+    [Fact]
+    public async Task A_pix_from_the_bank_that_only_brings_the_salary_is_income()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string same = "Same person transfer";
+        var pluggy = new FakePluggy().With(
+            Checking,
+            new Row("a-old", 2_000m, "PIX recebido", Category: same, PaymentData: PixFrom("11111111")),
+            new Row("b-savings", 2_000m, "PIX recebido", Category: same, PaymentData: PixFrom("22222222")),
+            new Row("c-out", -2_000m, "PIX enviado", Category: same, PaymentData: PixFrom("11111111")),
+            new Row("d-friend", 40m, "PIX de um amigo", Category: "Transfer - PIX", PaymentData: PixFrom("11111111")),
+            new Row("e-unknown", 10m, "PIX recebido", Category: same, PaymentData: new PaymentData(null)));
+        await using var session = await OwnerAsync(pluggy, ct, salaryBank: " 11111111 ");
+        await CreateFromAsync(session.User, Checking, ct);
+
+        string[] expected = ["Salário", "Transferência", "Transferência", "Outras receitas", "Transferência"];
+        Assert.Equal(expected, (await FiledAsync(session.User, ct)).Select(row => row.Category));
+
+        // As a sync before 036 filed it, beside a new one.
+        var categories = await session.User.CategoriesAsync(ct);
+        await using var context = TransactionsFixtures.ContextFor(postgres.ConnectionString, session.User.Id);
+        await context.Transactions.Where(row => row.ExternalId == "a-old").ExecuteUpdateAsync(set => set
+            .SetProperty(row => row.CategoryId, categories["Transferência"].Id)
+            .SetProperty(row => row.CategorySource, CategorySource.None), ct);
+        pluggy.Rows[Checking.Id].Add(new Row("f-new", 2_500m, "PIX recebido", Category: same, PaymentData: PixFrom("11111111")));
+        await SyncAsync(session.User, ct);
+        Assert.Equal([.. expected, "Salário"], (await FiledAsync(session.User, ct)).Select(row => row.Category));
+
+        await RecategoriseAsync(session.User, "a-old", "Outras receitas", ct);
+        await SyncAsync(session.User, ct);
+        Assert.Equal(("a-old", "Outras receitas", CategorySource.User), (await FiledAsync(session.User, ct))[0]);
+    }
+
+    /// <summary>036 spec test 4.</summary>
+    [Fact]
+    public async Task Without_a_salary_bank_the_same_pix_stays_a_transfer()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pluggy = new FakePluggy().With(
+            Checking, new Row("a", 2_000m, "PIX recebido", Category: "Same person transfer", PaymentData: PixFrom("11111111")));
+        await using var session = await OwnerAsync(pluggy, ct);
+        await CreateFromAsync(session.User, Checking, ct);
+
+        Assert.Equal([("a", "Transferência", CategorySource.Provider)], await FiledAsync(session.User, ct));
     }
 
     private async Task<List<(string Id, string Category, CategorySource Source)>> FiledAsync(SignedInUser user, CancellationToken ct)

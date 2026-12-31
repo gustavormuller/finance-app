@@ -144,6 +144,7 @@ public sealed class BankSync(
                 }
             }
 
+            await FileBillPaymentsAsync(ct);
             await investments.ReadAsync(userId, ct);
 
             return results;
@@ -175,7 +176,8 @@ public sealed class BankSync(
         await RefileAsync(account, ct);
 
         var bank = await pluggy.GetAccountAsync(account.ExternalId!, ct);
-        var read = BankRows.Read(await pluggy.GetTransactionsAsync(bank.Id, ct), bank.IsCard, account.Currency);
+        var sent = await pluggy.GetTransactionsAsync(bank.Id, ct);
+        var read = BankRows.Read(sent, bank.IsCard, account.Currency);
 
         var vanished = await CorrectPendingAsync(account, read.Rows, ct);
 
@@ -218,6 +220,8 @@ public sealed class BankSync(
         // After the news, so a row the bank sent again under another id finds its category in the history.
         await database.Transactions.Where(transaction => vanished.Contains(transaction.Id)).ExecuteDeleteAsync(ct);
 
+        await FileSalaryAsync(account, sent, ct);
+
         await EndAtAsync(account, bank.IsCard ? read.LaterInstalments - bank.Balance : bank.Balance, ct);
 
         return new AccountSyncResult(
@@ -251,6 +255,66 @@ public sealed class BankSync(
                 .Where(row => named.Kind == CategoryKind.Transfer || row.Money.Amount < 0 == (named.Kind == CategoryKind.Expense))
                 .ExecuteUpdateAsync(set => set
                     .SetProperty(row => row.CategoryId, named.Id)
+                    .SetProperty(row => row.CategorySource, CategorySource.Provider), ct);
+        }
+    }
+
+    /// <summary>
+    /// What came from a bank that only brings the salary is income (036): the app sees that
+    /// money for the first time. Reaches the rows already filed as a transfer too.
+    /// </summary>
+    private async Task FileSalaryAsync(Account account, IReadOnlyList<BankTransaction> sent, CancellationToken ct)
+    {
+        var banks = options.Value.SalaryBanks.Values.Select(ispb => ispb.Trim()).Where(ispb => ispb.Length > 0).ToHashSet();
+        var salaries = sent
+            .Where(row => row is { Amount: > 0m, Category: BankCategories.SamePerson, PayerBank: { } payer } && banks.Contains(payer))
+            .Select(row => row.Id)
+            .ToList();
+
+        await FileAsync(
+            database.Transactions.Where(row => row.AccountId == account.Id && salaries.Contains(row.ExternalId!)),
+            DefaultCategories.SalaryName, ct);
+    }
+
+    /// <summary>
+    /// The bank's row that paid a linked card's bill is a transfer, or the bill would count
+    /// on top of its purchases (036). Found by the payment the card received.
+    /// </summary>
+    private async Task FileBillPaymentsAsync(CancellationToken ct)
+    {
+        var rows = await (
+                from row in database.Transactions
+                join account in database.Accounts on row.AccountId equals account.Id
+                where account.ExternalId != null && row.Money.Currency == Account.DefaultCurrency
+                    && (account.Type == AccountType.CreditCard
+                        ? row.Money.Amount > 0 && row.ProviderCategory == BankCategories.BillPayment
+                        : row.Money.Amount < 0)
+                select new { row.Id, row.Date, row.Money.Amount, row.ProviderCategory, Card = account.Type == AccountType.CreditCard })
+            .ToListAsync(ct);
+
+        var payments = OwnMoney.Match(
+            rows.Where(row => row.Card).Select(row => new ExchangeTransfer(row.Date, -row.Amount)),
+            rows.Where(row => !row.Card && !BankCategories.IsInvestment(row.ProviderCategory))
+                .Select(row => new BankRow(row.Id, row.Date, row.Amount)),
+            OwnMoney.BillDaysApart);
+
+        await FileAsync(database.Transactions.Where(row => payments.Contains(row.Id)), DefaultCategories.TransferName, ct);
+    }
+
+    /// <summary>Under one of the app's own categories, except what a person filed.</summary>
+    private async Task FileAsync(IQueryable<Transaction> rows, string category, CancellationToken ct)
+    {
+        var id = await database.Categories
+            .Where(each => each.ParentId == null && each.Name == category)
+            .Select(each => (Guid?)each.Id)
+            .SingleOrDefaultAsync(ct);
+
+        if (id is { } found)
+        {
+            await rows
+                .Where(row => row.CategorySource != CategorySource.User && row.CategoryId != found)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(row => row.CategoryId, found)
                     .SetProperty(row => row.CategorySource, CategorySource.Provider), ct);
         }
     }

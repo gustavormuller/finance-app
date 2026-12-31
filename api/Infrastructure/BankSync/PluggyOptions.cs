@@ -17,6 +17,12 @@ public sealed class PluggyOptions
     /// <summary>The bank's name, as the screen shows it, to the id of its connection.</summary>
     public Dictionary<string, string> Items { get; set; } = [];
 
+    /// <summary>
+    /// The banks that are not linked and only bring the owner's salary, by name, to their
+    /// ISPB (036). A Pix from one of them to themselves is income and not a transfer.
+    /// </summary>
+    public Dictionary<string, string> SalaryBanks { get; set; } = [];
+
     /// <summary>How often the banks are read without being asked (031); 0 turns it off.</summary>
     public int SyncEveryMinutes { get; set; } = 60;
 
