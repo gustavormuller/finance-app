@@ -71,6 +71,8 @@ const summary: PortfolioSummary = {
   totalBrl: 14510,
   totalCostBrl: 11212.34,
   unrealisedBrl: 3297.66,
+  assetsTotalBrl: 14510,
+  assetsUnrealisedBrl: 3297.66,
   allocation: [
     { class: 'StockUs', valueBrl: 11000, share: 0.7581 },
     { class: 'StockBr', valueBrl: 3510, share: 0.2419 },
@@ -78,7 +80,15 @@ const summary: PortfolioSummary = {
   usdBrl: { rate: 5.5, date: '2026-09-23' },
 };
 
-const nothing: PortfolioSummary = { totalBrl: 0, totalCostBrl: 0, unrealisedBrl: 0, allocation: [], usdBrl: null };
+const nothing: PortfolioSummary = {
+  totalBrl: 0,
+  totalCostBrl: 0,
+  unrealisedBrl: 0,
+  assetsTotalBrl: 0,
+  assetsUnrealisedBrl: 0,
+  allocation: [],
+  usdBrl: null,
+};
 
 /** Since inception, five years: P1's figures. The dollar ends 1% up on its base day. */
 const sinceInception: Returns = {
@@ -549,6 +559,44 @@ describe('InvestmentsPage: contributions and holdings (016)', () => {
     const classes = within(card).getAllByTestId(/^allocation-/);
     expect(classes.map((item) => plain(item))).toEqual(['Ação (EUA)75,8%R$ 11 mil', 'Ação (B3)24,2%R$ 3,5 mil']);
     expect(within(card).getByTestId('stacked-allocation').children).toHaveLength(2);
+  });
+
+  /** Spec 037 web test 5. */
+  it('names the fixed income in the allocation, and the positions total leaves it out', async () => {
+    const withBank: PortfolioSummary = {
+      ...summary,
+      totalBrl: 15510,
+      allocation: [...summary.allocation, { class: 'FixedIncome', valueBrl: 1000, share: 0.0645 }],
+    };
+    stubInvestments(
+      () => [aapl, petr4],
+      (_request, url) => (url.pathname === '/api/investments/summary' ? { body: withBank } : undefined),
+    );
+    renderAt('/investments');
+
+    const card = await screen.findByTestId('holdings');
+    expect(plain(within(card).getByTestId('allocation-FixedIncome'))).toContain('Renda fixa');
+    expect(plain(await screen.findByTestId('positions-total'))).toContain('R$ 14.510,00');
+  });
+
+  /** Spec 037 web test 5. */
+  it('shows what is invested with fixed income only, without what contributed', async () => {
+    const fixedOnly: PortfolioSummary = {
+      ...nothing,
+      totalBrl: 1000,
+      totalCostBrl: 900,
+      unrealisedBrl: 100,
+      allocation: [{ class: 'FixedIncome', valueBrl: 1000, share: 1 }],
+    };
+    stubInvestments(
+      () => [],
+      (_request, url) => (url.pathname === '/api/investments/summary' ? { body: fixedOnly } : undefined),
+    );
+    renderAt('/investments');
+
+    const card = await screen.findByTestId('holdings');
+    expect(plain(within(card).getByTestId('holdings-total'))).toBe('R$ 1.000,00');
+    expect(screen.queryByTestId('contributors')).not.toBeInTheDocument();
   });
 
   it('has neither card while nothing is open', async () => {

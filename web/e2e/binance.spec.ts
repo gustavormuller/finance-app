@@ -15,6 +15,10 @@ test('the owner imports from Binance and the coin is a position', async ({ page 
   await expect(binance.getByRole('listitem')).toHaveText('E2ECOIN: 2 movimentações novas, 29,97 na carteira');
   await expect(page.getByRole('region', { name: 'Posições' })).toContainText('E2ECOIN');
 
-  await binance.getByRole('button', { name: 'Atualizar Binance' }).click();
-  await expect(binance.getByRole('listitem')).toHaveText('E2ECOIN: nada novo, 29,97 na carteira');
+  await expect(binance.getByRole('button')).toHaveCount(0);
+
+  // 037: imported and with nothing wrong, the card is gone on the next visit.
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Posições' })).toContainText('E2ECOIN');
+  await expect(binance).toHaveCount(0);
 });

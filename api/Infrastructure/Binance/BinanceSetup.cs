@@ -11,6 +11,7 @@ public static class BinanceSetup
         // The factory's own loggers write each request's address, which carries its signature.
         services.AddHttpClient<BinanceAccount>(client => client.Timeout = TimeSpan.FromSeconds(30)).RemoveAllLoggers();
         services.AddScoped<BinanceImport>();
+        services.AddSingleton<BinanceProblems>();
 
         return services;
     }

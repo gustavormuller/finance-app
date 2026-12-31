@@ -13,7 +13,11 @@ namespace Finance.Api.Application.Investments;
 /// <summary>What an import did for one coin.</summary>
 /// <param name="Quantity">By the movements.</param>
 /// <param name="Held">By Binance; differs when coins came or went in another way (034, decision 6).</param>
-public sealed record BinanceCoinResult(string Ticker, int Added, decimal Quantity, decimal Held, string? Problem);
+public sealed record BinanceCoinResult(string Ticker, int Added, decimal Quantity, decimal Held, string? Problem)
+{
+    /// <summary>Said when the movements do not add up to what Binance holds.</summary>
+    public string? Warning => Problem is null && Quantity != Held ? BinanceProblems.Difference(Held, Quantity) : null;
+}
 
 /// <summary>034: the owner's trades at Binance as movements of the portfolio.</summary>
 public sealed class BinanceImport(
@@ -22,6 +26,7 @@ public sealed class BinanceImport(
     IPriceProviderRegistry prices,
     SnapshotRebuild rebuild,
     ManualMarketDataSync marketData,
+    BinanceProblems problems,
     TimeProvider clock,
     ILogger<BinanceImport> logger)
 {
@@ -89,7 +94,16 @@ public sealed class BinanceImport(
                 await marketData.StartAsync(ct);
             }
 
+            problems.Record(userId, [.. results
+                .Where(coin => (coin.Problem ?? coin.Warning) is not null)
+                .Select(coin => $"{coin.Ticker}: {coin.Problem ?? coin.Warning}")]);
+
             return results;
+        }
+        catch (Exception failure) when (!ct.IsCancellationRequested)
+        {
+            problems.Record(userId, [BinanceProblems.Sentence((failure as BinanceException)?.Failure)]);
+            throw;
         }
         finally
         {

@@ -13,7 +13,7 @@ namespace Finance.Api.Tests.Integration;
 [Collection(nameof(PostgresCollection))]
 public sealed class BinanceImportTests(PostgresFixture postgres)
 {
-    private sealed record Status(bool Imported);
+    private sealed record Status(bool Imported, List<string> Problems);
 
     private sealed record Coin(string Ticker, int Added, decimal Quantity, decimal Held, string? Problem);
 
@@ -45,11 +45,11 @@ public sealed class BinanceImportTests(PostgresFixture postgres)
     };
 
     /// <summary>A database of its own: the catalogue is shared by every user in it.</summary>
-    private async Task<Session> OwnerAsync(FakeBinance binance, CancellationToken ct, string secret = Secret)
+    private async Task<Session> OwnerAsync(FakeBinance binance, CancellationToken ct, string secret = Secret, string? allowed = null)
     {
         var database = await postgres.CreateEmptyDatabaseAsync(ct);
         var email = $"owner-{Guid.NewGuid():N}@example.com";
-        var factory = new IdentityApiFactory(database, services: binance.Install, settings: Settings(email, secret));
+        var factory = new IdentityApiFactory(database, services: binance.Install, settings: Settings(allowed ?? email, secret));
         await factory.MigrateAsync(ct);
         var client = await factory.CreateSignedInClientAsync(email, "Owner", ct);
         var me = await client.GetFromJsonAsync<TransactionsFixtures.Created>("/api/auth/me", ct);
@@ -191,6 +191,41 @@ public sealed class BinanceImportTests(PostgresFixture postgres)
         // 035 spec test 3.
         binance.DepositsBroken = true;
         Assert.Single(await ImportAsync(session, ct));
+    }
+
+    /// <summary>037 spec test 3.</summary>
+    [Fact]
+    public async Task A_difference_and_a_failure_are_told_to_that_user_until_a_clean_run()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var binance = ABitcoinBuyer();
+        await using var session = await OwnerAsync(binance, ct, allowed: "@example.com");
+        async Task<List<string>> ProblemsAsync(HttpClient client) =>
+            (await client.GetFromJsonAsync<Status>("/api/investments/binance", ct))!.Problems;
+        Assert.Empty(await ProblemsAsync(session.User.Client));
+
+        binance.Balances["BTC"] = "1234.50000000";
+        await ImportAsync(session, ct);
+        Assert.Equal(
+            ["BTC: A Binance mostra 1.234,5 e as compras e vendas somam 0,2997. Depósitos, saques e Earn não são importados."],
+            await ProblemsAsync(session.User.Client));
+
+        // Another listed user sees none of it.
+        var other = await session.Factory.CreateSignedInClientAsync($"other-{Guid.NewGuid():N}@example.com", "Other", ct);
+        Assert.Empty(await ProblemsAsync(other));
+
+        binance.Allows = "enableWithdrawals";
+        using (var refused = await PostAsync(session.User, ct))
+        {
+            Assert.Equal(HttpStatusCode.BadGateway, refused.StatusCode);
+        }
+
+        Assert.Contains("permite mais do que leitura", Assert.Single(await ProblemsAsync(session.User.Client)), StringComparison.Ordinal);
+
+        binance.Allows = null;
+        binance.Balances["BTC"] = "0.29970000";
+        await ImportAsync(session, ct);
+        Assert.Empty(await ProblemsAsync(session.User.Client));
     }
 
     [Theory]

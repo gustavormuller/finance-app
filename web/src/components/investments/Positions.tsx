@@ -134,8 +134,8 @@ function PositionsTable({
           <TableCell />
           <TableCell className="hidden md:table-cell" />
           <TableCell className="hidden sm:table-cell" />
-          <TableCell className="text-right font-medium tabular-nums">{display.money(summary.totalBrl)}</TableCell>
-          <TableCell className="text-right font-medium tabular-nums">{display.signedMoney(summary.unrealisedBrl)}</TableCell>
+          <TableCell className="text-right font-medium tabular-nums">{display.money(summary.assetsTotalBrl)}</TableCell>
+          <TableCell className="text-right font-medium tabular-nums">{display.signedMoney(summary.assetsUnrealisedBrl)}</TableCell>
         </TableRow>
       </TableFooter>
     </Table>

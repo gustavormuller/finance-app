@@ -42,15 +42,13 @@ internal sealed class FakePluggy : HttpMessageHandler
 
     public sealed record Investment(
         string Id, string ItemId, decimal Balance, decimal? AmountOriginal = null, string Type = "FIXED_INCOME",
-        string? PurchaseDate = null, string? DueDate = null)
+        string? PurchaseDate = null, string? DueDate = null, decimal Rate = 120m)
     {
         public string Name => "CDB - BANCO AZUL S.A.";
 
         public string Subtype => "CDB";
 
         public string CurrencyCode => "BRL";
-
-        public decimal Rate => 120m;
 
         public string RateType => "CDI";
     }

@@ -318,7 +318,10 @@ export interface NetWorthPoint {
   total: number;
 }
 
-/** Fixed income at a linked bank, as the bank reported it on `date` (033). Values net of taxes. */
+/**
+ * Fixed income at a linked bank (033), values net of taxes. One entry per bank, name and rate
+ * (037): `deposits` CDBs, `dueDate` the first one's, `date` the oldest reading among them.
+ */
 export interface BankInvestment {
   id: string;
   bank: string;
@@ -331,6 +334,7 @@ export interface BankInvestment {
   value: number;
   gain: number | null;
   date: string;
+  deposits: number;
 }
 
 /** One coin of a Binance import (034): `held` is Binance's balance, `quantity` what the movements add up to. */
@@ -340,6 +344,8 @@ export interface BinanceCoinResult {
   quantity: number;
   held: number;
   problem: string | null;
+  /** Said when `quantity` and `held` differ (037). */
+  warning: string | null;
 }
 
 export interface BankInvestments {
@@ -446,9 +452,12 @@ export interface Position {
   dividendsBrl: number | null;
 }
 
+/** `FixedIncome` is what the banks hold, which no market asset can be (037). */
+export type AllocationClass = MarketAssetClass | 'FixedIncome';
+
 /** One asset class's part of the total; `share` is a fraction, and the shares sum to 1. */
 interface AllocationItem {
-  class: MarketAssetClass;
+  class: AllocationClass;
   valueBrl: number;
   share: number;
 }
@@ -463,6 +472,9 @@ export interface PortfolioSummary {
   totalBrl: number;
   totalCostBrl: number;
   unrealisedBrl: number;
+  /** The positions alone, without the banks' fixed income (037). */
+  assetsTotalBrl: number;
+  assetsUnrealisedBrl: number;
   /** By value, highest first; a class worth zero is left out. */
   allocation: AllocationItem[];
   /** Null while no USDBRL has been synced: nothing can be shown in dollars. */
@@ -956,8 +968,8 @@ export const api = {
 
   bankInvestments: () => request<BankInvestments>('/api/investments/bank'),
 
-  /** 404 to everyone but the owner of a configured key (034). */
-  binance: () => request<{ imported: boolean }>('/api/investments/binance'),
+  /** 404 to everyone but the owner of a configured key (034). `problems` are the last run's (037). */
+  binance: () => request<{ imported: boolean; problems: string[] }>('/api/investments/binance'),
 
   importBinance: () => request<BinanceCoinResult[]>('/api/investments/binance', { method: 'POST' }),
 

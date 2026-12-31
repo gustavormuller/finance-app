@@ -34,7 +34,8 @@ export default function BankInvestments(): React.JSX.Element | null {
           {formatMoney(held.data.total)}
         </p>
         <p className="text-muted-foreground text-sm">
-          Cofrinhos, caixinhas e CDBs, já com os impostos descontados. O banco não informa o nome que você deu a cada um.
+          Cofrinhos, caixinhas e CDBs, já com os impostos descontados. O banco não informa o nome que você deu a cada um nem
+          de qual deles é cada depósito: os de mesma taxa no mesmo banco aparecem juntos.
         </p>
       </div>
 
@@ -48,8 +49,8 @@ export default function BankInvestments(): React.JSX.Element | null {
                 <li key={each.id} className="flex items-baseline justify-between gap-4 border-t py-2.5">
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold">{describe(each)}</span>
-                    {each.dueDate && (
-                      <span className="text-muted-foreground block text-xs">vence em {formatDate(each.dueDate)}</span>
+                    {(each.dueDate || each.deposits > 1) && (
+                      <span className="text-muted-foreground block text-xs">{terms(each)}</span>
                     )}
                   </span>
                   <span className="text-right whitespace-nowrap tabular-nums">
@@ -68,6 +69,15 @@ export default function BankInvestments(): React.JSX.Element | null {
       ))}
     </Card>
   );
+}
+
+/** "4 depósitos · o primeiro vence em 14/09/2028", or a single one's due date. */
+function terms({ deposits, dueDate }: BankInvestment): string {
+  if (deposits === 1) {
+    return `vence em ${formatDate(dueDate!)}`;
+  }
+
+  return dueDate ? `${deposits} depósitos · o primeiro vence em ${formatDate(dueDate)}` : `${deposits} depósitos`;
 }
 
 /** "CDB · 120% do CDI". Any other kind of rate is left out rather than misread. */

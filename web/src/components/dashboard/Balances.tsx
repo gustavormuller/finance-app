@@ -15,9 +15,11 @@ import SectionHeading from './SectionHeading';
  * plus what is invested — how it moved over a month, the year and twelve months, and its
  * month-end sparkline; then one row per account.
  *
- * Every figure is today's and matches another screen: Em contas is the summary's total
- * (the BRL rows below add up to it), investido the series' last point (what
- * `/investments` shows: the portfolio plus the banks' fixed income). The chips compare their sum with earlier month-ends of the series.
+ * Every figure is today's and matches another screen: Em contas plus Cartões a pagar is
+ * the summary's total (the BRL rows below add up to it), investido the series' last point
+ * (what `/investments` shows: the portfolio plus the banks' fixed income). The chips compare
+ * their sum with earlier month-ends of the series. What the cards are owed is said apart
+ * (037), and only while it is below zero.
  *
  * A credit card in debt is drawn in the destructive colour on top of `Amount`'s own
  * minus sign: money owed on a card reads differently from a checking account that
@@ -36,6 +38,11 @@ export default function Balances({
   const invested = netWorth.at(-1)?.investments ?? 0;
   const total = addMoney(summary.total, invested);
   const changes = netWorthChanges(netWorth, total, through);
+  const cards = summary.balances
+    .filter((account) => account.type === 'CreditCard' && !account.excludedFromTotal)
+    .reduce((sum, account) => addMoney(sum, account.balance), 0);
+  const owed = Math.min(cards, 0);
+  const inAccounts = addMoney(summary.total, -owed);
 
   return (
     <Card aria-labelledby="balances-heading" className="grid gap-6">
@@ -75,9 +82,17 @@ export default function Balances({
             <span className="whitespace-nowrap">
               Em contas{' '}
               <span data-testid="total-balance">
-                R$ <Amount value={summary.total} className={figure(summary.total)} />
+                R$ <Amount value={inAccounts} className={figure(inAccounts)} />
               </span>
             </span>
+            {owed < 0 && (
+              <>
+                {' · '}
+                <span data-testid="hero-cards" className="whitespace-nowrap">
+                  Cartões a pagar R$ <Amount value={owed} className={figure(owed)} />
+                </span>
+              </>
+            )}
             {invested !== 0 && (
               <>
                 {' · '}

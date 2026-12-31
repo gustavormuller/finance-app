@@ -11,7 +11,10 @@ import { cn } from '@/lib/utils';
 
 import { useBinance } from './queries';
 
-/** "Binance" (034): the first import, an update on demand, and what it brought. Nothing where there is no key. */
+/**
+ * "Binance" (034): the first import and what it brought. Once imported the job does the rest, and
+ * the card is only back to say what its last run could not do (037). Nothing where there is no key.
+ */
 export default function BinanceImport(): React.JSX.Element | null {
   const queryClient = useQueryClient();
   const binance = useBinance();
@@ -24,7 +27,11 @@ export default function BinanceImport(): React.JSX.Element | null {
     return null;
   }
 
-  const { imported } = binance.data;
+  const { imported, problems } = binance.data;
+
+  if (imported && !run.isPending && !run.data && problems.length === 0) {
+    return null;
+  }
 
   return (
     <Card aria-labelledby="binance-heading" className="grid gap-4">
@@ -37,11 +44,23 @@ export default function BinanceImport(): React.JSX.Element | null {
               : 'Traga suas compras e vendas. O aplicativo só pode ler a sua conta.'}
           </p>
         </div>
-        <Button disabled={run.isPending} onClick={() => run.mutate()}>
-          <RefreshCw aria-hidden="true" className={cn(run.isPending && 'animate-spin')} />
-          {run.isPending ? 'Lendo…' : imported ? 'Atualizar Binance' : 'Importar da Binance'}
-        </Button>
+        {(!imported || run.isPending) && (
+          <Button disabled={run.isPending} onClick={() => run.mutate()}>
+            <RefreshCw aria-hidden="true" className={cn(run.isPending && 'animate-spin')} />
+            {run.isPending ? 'Lendo…' : 'Importar da Binance'}
+          </Button>
+        )}
       </div>
+
+      {imported && !run.data && problems.length > 0 && (
+        <Alert>
+          {problems.map((problem) => (
+            <span key={problem} className="block">
+              {problem}
+            </span>
+          ))}
+        </Alert>
+      )}
 
       {run.error && <Alert>{refusalMessage(run.error)}</Alert>}
 
@@ -61,15 +80,12 @@ export default function BinanceImport(): React.JSX.Element | null {
 
 const amount = (quantity: number) => quantity.toLocaleString('pt-BR', { maximumFractionDigits: 8 });
 
-function outcome({ added, quantity, held, problem }: BinanceCoinResult): string {
+function outcome({ added, held, problem, warning }: BinanceCoinResult): string {
   if (problem) {
     return problem;
   }
 
   const news = added === 0 ? 'nada novo' : added === 1 ? '1 movimentação nova' : `${added} movimentações novas`;
 
-  return quantity === held
-    ? `${news}, ${amount(held)} na carteira`
-    : `${news}. A Binance mostra ${amount(held)} e as compras e vendas somam ${amount(quantity)}: ` +
-        'depósitos, saques e Earn não são importados.';
+  return warning ? `${news}. ${warning}` : `${news}, ${amount(held)} na carteira`;
 }

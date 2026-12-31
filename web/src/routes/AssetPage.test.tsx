@@ -79,6 +79,8 @@ function stubAsset(
             totalBrl: 3510,
             totalCostBrl: 3212,
             unrealisedBrl: 298,
+            assetsTotalBrl: 3510,
+            assetsUnrealisedBrl: 298,
             allocation: [{ class: 'StockBr', valueBrl: 3510, share: 1 }],
             usdBrl: state.usdBrl ?? null,
           },
