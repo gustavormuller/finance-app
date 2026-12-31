@@ -43,6 +43,7 @@ public sealed class MigrationStepTests(PostgresFixture postgres)
         start.Environment["ConnectionStrings__Default"] = database;
         start.Environment["Google__ClientId"] = "test-client-id";
         start.Environment["Google__ClientSecret"] = "test-client-secret";
+        start.Environment["Auth__AllowedEmails"] = "owner@example.com";
         start.Environment["App__Origin"] = "https://finance.example";
         start.Environment["DataProtection__KeysPath"] =
             Path.Combine(Path.GetTempPath(), "finance-app-tests", Guid.NewGuid().ToString("N"));

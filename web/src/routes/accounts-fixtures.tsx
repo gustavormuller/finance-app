@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { render } from '@testing-library/react';
 
-import type { Account, AccountBalance, Category, ImportBatch, Transaction } from '@/api/finance';
+import type { Account, AccountBalance, BankAccounts, Category, ImportBatch, Transaction } from '@/api/finance';
 import { routeTree } from '@/routeTree';
 import '@/test-routes';
 import { stubFetch, type SeenRequest, type StubAnswer } from '@/test-utils';
@@ -46,6 +46,8 @@ export interface AccountsApi {
   total?: number;
   imports?: ImportBatch[];
   transactions?: Transaction[];
+  /** Left out, the bank endpoints answer 404, as they do to anyone but the owner (030). */
+  banks?: BankAccounts;
 }
 
 type Answer = StubAnswer | undefined;
@@ -89,6 +91,8 @@ export function stubAccountsApi(state: AccountsApi, write: (request: SeenRequest
       }
       case '/api/categories':
         return { body: categories };
+      case '/api/bank-sync/accounts':
+        return state.banks ? { body: state.banks } : { status: 404, body: {} };
       case '/api/csv-templates':
         return { body: [] };
       default:

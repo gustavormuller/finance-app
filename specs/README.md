@@ -48,6 +48,8 @@ Each spec contains:
 | 026 | compare | any catalogue asset or benchmark side by side, base 100, in its own currency or at PTAX |
 | 027 | e2e-bugs | the seven bugs 024's E2E suite found, fixed; its `test.fixme`s pass |
 | 028 | refusals-and-late-saves | no English refusal on screen; a late save closes only its own form |
+| 029 | categorisation-evals | each way of categorising measured on the owner's labels: accuracy, cost, latency |
+| 030 | bank-sync | PicPay and Nubank through Pluggy into the import preview; sign-in for the owner only |
 
 One number per session set. If a feature needs more than three sessions, it was scoped
 too large — split it.

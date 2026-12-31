@@ -12,4 +12,7 @@ public enum ImportSource
 
     /// <summary>An <c>.xlsx</c> or <c>.xls</c>, read into the CSV path.</summary>
     Spreadsheet = 2,
+
+    /// <summary>The bank connection (030). No file, so never a value the upload accepts.</summary>
+    Pluggy = 3,
 }

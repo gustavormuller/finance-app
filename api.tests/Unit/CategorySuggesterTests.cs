@@ -55,6 +55,15 @@ public sealed class CategorySuggesterTests
         Assert.Null(CategorySuggester.Suggest(1m, null, defaultExpense: null, defaultIncome: Outros));
     }
 
+    /// <summary>030 spec test 10, the pure half: the bank's transfer beats the default and loses to history.</summary>
+    [Fact]
+    public void The_banks_transfer_sits_between_history_and_the_default()
+    {
+        Assert.Equal(Transferencia.Id, CategorySuggester.Suggest(-1m, null, Outros, OutrasReceitas, Transferencia));
+        Assert.Equal(Transferencia.Id, CategorySuggester.Suggest(1m, Food, Outros, OutrasReceitas, Transferencia));
+        Assert.Equal(Food.Id, CategorySuggester.Suggest(-1m, Food, Outros, OutrasReceitas, Transferencia));
+    }
+
     /// <summary>Zero is not a movement; the row is Invalid before suggestion matters.</summary>
     [Fact]
     public void Zero_gets_no_suggestion() =>

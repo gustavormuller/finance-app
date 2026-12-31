@@ -69,12 +69,12 @@ public sealed class ImportStaging(AppDbContext database)
         catch (DbUpdateException exception)
             when (exception.InnerException is PostgresException { SqlState: UniqueViolation })
         {
-            // The partial unique index on (UserId) where Status = Staged, doing the
+            // The partial unique index on (UserId, AccountId) where Status = Staged, doing the
             // job a pre-check could not do safely.
             database.ChangeTracker.Clear();
 
             var open = await database.ImportBatches
-                .Where(existing => existing.Status == ImportBatchStatus.Staged)
+                .Where(existing => existing.AccountId == account.Id && existing.Status == ImportBatchStatus.Staged)
                 .Select(existing => existing.Id)
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -139,6 +139,7 @@ public sealed class ImportStaging(AppDbContext database)
             RawDescription = row.RawDescription,
             NormalizedDescription = normalized.Length == 0 ? null : normalized,
             ExternalId = string.IsNullOrWhiteSpace(row.ExternalId) ? null : row.ExternalId.Trim(),
+            ProviderCategory = row.ProviderCategory,
             Status = valid ? StagedRowStatus.Ready : StagedRowStatus.Invalid,
             Included = valid,
             Issues = valid ? null : JsonSerializer.Serialize(issues),
@@ -197,7 +198,7 @@ public sealed class ImportStaging(AppDbContext database)
     }
 
     /// <summary>
-    /// ADR-012 rung 2 and the sign default. A row nothing resolves for becomes
+    /// ADR-012 rung 2, the bank's own transfers (030) and the sign default. A row nothing resolves for becomes
     /// Invalid with "Categoria não encontrada", which only happens once the seeded
     /// defaults are gone.
     /// </summary>
@@ -224,6 +225,8 @@ public sealed class ImportStaging(AppDbContext database)
         var defaultExpense = Default(DefaultCategories.OtherExpenseName);
         var defaultIncome = Default(DefaultCategories.OtherIncomeName);
 
+        var transfer = Default(DefaultCategories.TransferName);
+
         var keys = rows.Select(row => row.NormalizedDescription!).Distinct().ToList();
 
         // The most recent committed transaction per normalized description, decided
@@ -249,12 +252,17 @@ public sealed class ImportStaging(AppDbContext database)
                 ? choice
                 : null;
 
-            row.CategoryId = CategorySuggester.Suggest(row.Amount!.Value, remembered, defaultExpense, defaultIncome);
+            var ownTransfer = BankRows.IsOwnTransfer(row.ProviderCategory) ? transfer : null;
 
-            // Rung 3 may only touch a row the sign default filed. A remembered category
+            row.CategoryId = CategorySuggester.Suggest(
+                row.Amount!.Value, remembered, defaultExpense, defaultIncome, ownTransfer);
+
+            // Rung 3 may only touch a row the sign default filed, so never one the bank called
+            // a transfer. A remembered category
             // wins even where it is the default itself: history chose it.
             row.CategorySource = row.CategoryId is null ? CategorySource.None
                 : row.CategoryId == remembered?.Id ? CategorySource.History
+                : row.CategoryId == ownTransfer?.Id ? CategorySource.Provider
                 : CategorySource.Default;
 
             if (row.CategoryId is null)

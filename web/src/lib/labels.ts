@@ -53,6 +53,7 @@ export const importSourceLabels: Record<ImportSource, string> = {
   Ofx: 'OFX',
   Csv: 'CSV',
   Spreadsheet: 'Planilha',
+  Pluggy: 'Banco',
 };
 
 export const importBatchStatusLabels: Record<ImportBatchStatus, string> = {
@@ -66,13 +67,14 @@ export const stagedRowStatusLabels: Record<StagedRowStatus, string> = {
   Invalid: 'Inválida',
 };
 
-/** Which rung chose a staged row's category. The preview only marks `Ai`. */
+/** Which rung chose a staged row's category. The preview marks `Ai` and `Provider`. */
 export const categorySourceLabels: Record<CategorySource, string> = {
   None: 'Sem categoria',
   History: 'Pelo histórico',
   Default: 'Categoria padrão',
   Ai: 'Sugerida pela IA',
   User: 'Escolhida por você',
+  Provider: 'Transferência indicada pelo banco',
 };
 
 export const analysisStatusLabels: Record<AnalysisStatus, string> = {

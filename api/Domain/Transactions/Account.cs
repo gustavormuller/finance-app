@@ -38,4 +38,10 @@ public sealed class Account : IUserOwned
     public decimal OpeningBalance { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>
+    /// The bank connection's id for the account this one mirrors (030). Null for an account
+    /// kept by hand or by files.
+    /// </summary>
+    public string? ExternalId { get; set; }
 }

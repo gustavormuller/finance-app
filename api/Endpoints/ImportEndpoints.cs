@@ -235,7 +235,8 @@ public static class ImportEndpoints
             return Problems.Validation("accountId", "Conta não encontrada.");
         }
 
-        if (!Enum.TryParse<ImportSource>(form["source"], ignoreCase: true, out var source))
+        if (!Enum.TryParse<ImportSource>(form["source"], ignoreCase: true, out var source)
+            || source == ImportSource.Pluggy)
         {
             return Problems.Validation("source", "A origem precisa ser Ofx, Csv ou Spreadsheet.");
         }
@@ -269,7 +270,7 @@ public static class ImportEndpoints
         if (outcome.OpenBatchId is { } openBatchId)
         {
             return Problems.Conflict(
-                "Já existe uma importação em andamento. Confirme ou descarte-a antes de enviar outro arquivo.",
+                "Já existe uma importação em andamento nesta conta. Confirme ou descarte-a antes de enviar outro arquivo.",
                 new Dictionary<string, object?> { ["openBatchId"] = openBatchId });
         }
 

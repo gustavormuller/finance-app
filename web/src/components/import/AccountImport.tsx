@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import {
@@ -85,8 +84,8 @@ export default function AccountImport({ account }: { account: Account }): React.
   const templates = useQuery({ queryKey: ['csv-templates'], queryFn: api.listCsvTemplates });
   const history = useImports();
   const batches = (history.data ?? []).filter((batch) => batch.accountId === account.id);
-  // The API keeps one staged batch per user, on whichever account it is.
-  const inReview = history.data?.find((batch) => batch.status === 'Staged') ?? null;
+  // The API keeps one staged batch per account (030).
+  const inReview = batches.find((batch) => batch.status === 'Staged') ?? null;
 
   const batchId = step.kind === 'preview' ? step.batchId : null;
   const detail = useQuery({
@@ -312,28 +311,16 @@ export default function AccountImport({ account }: { account: Account }): React.
     discard.isPending ||
     undo.isPending;
 
-  // A 409 names the open batch; one on another account is opened there, not here.
-  const elsewhere = failure?.openBatchId
-    ? history.data?.find((batch) => batch.id === failure.openBatchId && batch.accountId !== account.id)
-    : undefined;
-
   const error = failure && (
     <>
       {failure.message}
-      {elsewhere ? (
+      {failure.openBatchId && (
         <>
           {' '}
-          <InReviewLink batch={elsewhere} />
+          <button type="button" className="underline" onClick={() => openPreview(failure.openBatchId!)}>
+            Abrir a importação em andamento
+          </button>
         </>
-      ) : (
-        failure.openBatchId && (
-          <>
-            {' '}
-            <button type="button" className="underline" onClick={() => openPreview(failure.openBatchId!)}>
-              Abrir a importação em andamento
-            </button>
-          </>
-        )
       )}
     </>
   );
@@ -358,18 +345,12 @@ export default function AccountImport({ account }: { account: Account }): React.
         className="-mt-3"
       >
       {step.kind === 'file' &&
-        (inReview && inReview.accountId !== account.id ? (
-          <p className="bg-accent grid gap-2 rounded-2xl p-4 text-sm">
-            <span>
-              Há um extrato em revisão na conta {inReview.accountName}. Conclua ou descarte essa importação antes de
-              importar outro.
-            </span>
-            <InReviewLink batch={inReview} />
-          </p>
-        ) : inReview ? (
+        (inReview ? (
           <div className="bg-accent flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-sm">
             <p>
-              <span>O extrato {inReview.fileName} ainda está em revisão.</span>{' '}
+              <span>
+                {inReview.source === 'Pluggy' ? inReview.fileName : `O extrato ${inReview.fileName}`} ainda está em revisão.
+              </span>{' '}
               <span className="text-muted-foreground">Confirme ou descarte-o antes de enviar outro.</span>
             </p>
             <Button onClick={() => openPreview(inReview.id)}>Continuar a revisão</Button>
@@ -437,19 +418,5 @@ export default function AccountImport({ account }: { account: Account }): React.
         />
       </div>
     </div>
-  );
-}
-
-/** To the import tab of the account whose statement is in review. */
-function InReviewLink({ batch }: { batch: ImportBatch }) {
-  return (
-    <Link
-      to="/accounts/$accountId"
-      params={{ accountId: batch.accountId }}
-      search={{ tab: 'import' }}
-      className="text-primary font-semibold underline-offset-4 hover:underline"
-    >
-      Abrir a importação da conta {batch.accountName}
-    </Link>
   );
 }

@@ -57,4 +57,10 @@ public sealed class Transaction : IUserOwned
     /// 004, which are never matched — they were entered by hand. No backfill.
     /// </summary>
     public string? NormalizedDescription { get; set; }
+
+    /// <summary>
+    /// The bank connection's own category, as sent (030). Kept so it can be measured against
+    /// the category the user settled on (029); nothing reads it for a balance or a report.
+    /// </summary>
+    public string? ProviderCategory { get; set; }
 }

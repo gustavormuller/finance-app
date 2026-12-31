@@ -6,8 +6,8 @@ namespace Finance.Api.Domain.Import;
 public sealed record CategoryChoice(Guid Id, CategoryKind Kind);
 
 /// <summary>
-/// ADR-012, rung 2 and the default. Rung 1 (user rules) does not exist yet; rung 3
-/// (AI) is 009.
+/// ADR-012, rung 2, the bank's own transfers (030) and the default. Rung 1 (user rules)
+/// does not exist yet; rung 3 (AI) is 009.
 /// </summary>
 /// <remarks>
 /// The caller resolves the inputs — the most recent committed transaction with the
@@ -24,11 +24,16 @@ public static class CategorySuggester
     /// commit would be refused anyway. The sign default is only ever Expense or
     /// Income, never a Transfer.
     /// </summary>
+    /// <param name="ownTransfer">
+    /// The transfer category when the bank says this is the owner's own money moving (030);
+    /// null otherwise. A remembered category wins over it.
+    /// </param>
     public static Guid? Suggest(
         decimal amount,
         CategoryChoice? history,
         CategoryChoice? defaultExpense,
-        CategoryChoice? defaultIncome)
+        CategoryChoice? defaultIncome,
+        CategoryChoice? ownTransfer = null)
     {
         if (amount == 0m)
         {
@@ -47,6 +52,11 @@ public static class CategorySuggester
         if (history is { } remembered && remembered.Kind == kind)
         {
             return remembered.Id;
+        }
+
+        if (ownTransfer is { Kind: CategoryKind.Transfer } moved)
+        {
+            return moved.Id;
         }
 
         var fallback = kind == CategoryKind.Expense ? defaultExpense : defaultIncome;

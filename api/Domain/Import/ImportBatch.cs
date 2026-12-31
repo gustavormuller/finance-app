@@ -8,8 +8,8 @@ namespace Finance.Api.Domain.Import;
 /// (ARCHITECTURE.md §2).
 /// </summary>
 /// <remarks>
-/// One open batch per user at a time, enforced by a partial unique index on
-/// <c>(UserId) where Status = Staged</c> rather than by a pre-check that races.
+/// One open batch per account at a time (030; per user before it), enforced by a partial
+/// unique index on <c>(UserId, AccountId) where Status = Staged</c> rather than by a pre-check that races.
 /// </remarks>
 public sealed class ImportBatch : IUserOwned
 {

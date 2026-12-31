@@ -299,9 +299,9 @@ namespace Finance.Api.Migrations
 
                     b.HasIndex("AccountId");
 
-                    b.HasIndex("UserId")
+                    b.HasIndex("UserId", "AccountId")
                         .IsUnique()
-                        .HasDatabaseName("IX_ImportBatches_UserId_Staged")
+                        .HasDatabaseName("IX_ImportBatches_UserId_AccountId_Staged")
                         .HasFilter("\"Status\" = 0");
 
                     b.HasIndex("UserId", "CreatedAt")
@@ -347,6 +347,10 @@ namespace Finance.Api.Migrations
                     b.Property<string>("NormalizedDescription")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<string>("ProviderCategory")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("RawDescription")
                         .IsRequired()
@@ -625,6 +629,10 @@ namespace Finance.Api.Migrations
                         .HasColumnType("char(3)")
                         .HasDefaultValue("BRL");
 
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -642,6 +650,10 @@ namespace Finance.Api.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ExternalId")
+                        .IsUnique()
+                        .HasFilter("\"ExternalId\" IS NOT NULL");
 
                     b.HasIndex("UserId", "Name")
                         .IsUnique();
@@ -717,6 +729,10 @@ namespace Finance.Api.Migrations
                     b.Property<string>("NormalizedDescription")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
+
+                    b.Property<string>("ProviderCategory")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
