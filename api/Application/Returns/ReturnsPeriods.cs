@@ -14,6 +14,17 @@ public enum ReturnsPeriodKind
 
     /// <summary><c>from</c> and <c>to</c>, each optional.</summary>
     Custom = 3,
+
+    /// <summary>The base day is 30 days before today (038, decision 6); the ones below likewise.</summary>
+    ThirtyDays = 4,
+
+    ThreeMonths = 5,
+
+    SixMonths = 6,
+
+    ThreeYears = 7,
+
+    FiveYears = 8,
 }
 
 /// <summary>The first and last day a return covers, both inclusive. The base day is <c>From - 1</c>.</summary>
@@ -34,7 +45,12 @@ public static class ReturnsPeriods
         var start = kind switch
         {
             ReturnsPeriodKind.Ytd => new DateOnly(today.Year, 1, 1),
+            ReturnsPeriodKind.ThirtyDays => today.AddDays(-29),
+            ReturnsPeriodKind.ThreeMonths => today.AddMonths(-3).AddDays(1),
+            ReturnsPeriodKind.SixMonths => today.AddMonths(-6).AddDays(1),
             ReturnsPeriodKind.TwelveMonths => today.AddYears(-1).AddDays(1),
+            ReturnsPeriodKind.ThreeYears => today.AddYears(-3).AddDays(1),
+            ReturnsPeriodKind.FiveYears => today.AddYears(-5).AddDays(1),
             ReturnsPeriodKind.Custom => from ?? firstMovement,
             _ => firstMovement,
         };

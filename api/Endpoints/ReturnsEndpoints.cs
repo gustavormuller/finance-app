@@ -11,7 +11,8 @@ namespace Finance.Api.Endpoints;
 public static class ReturnsEndpoints
 {
     private const string PeriodMessage =
-        "O período deve ser desde o início (inception), no ano (ytd), 12 meses (12m) ou personalizado (custom).";
+        "O período deve ser 30 dias (30d), 3 meses (3m), 6 meses (6m), no ano (ytd), 1 ano (12m), 3 anos (3y), "
+        + "5 anos (5y), desde o início (inception) ou personalizado (custom).";
 
     private const string OrderMessage = "A data inicial deve ser anterior ou igual à data final.";
 
@@ -63,8 +64,13 @@ public static class ReturnsEndpoints
         {
             null => from is null && to is null ? ReturnsPeriodKind.Inception : ReturnsPeriodKind.Custom,
             "inception" => ReturnsPeriodKind.Inception,
+            "30d" => ReturnsPeriodKind.ThirtyDays,
+            "3m" => ReturnsPeriodKind.ThreeMonths,
+            "6m" => ReturnsPeriodKind.SixMonths,
             "ytd" => ReturnsPeriodKind.Ytd,
             "12m" => ReturnsPeriodKind.TwelveMonths,
+            "3y" => ReturnsPeriodKind.ThreeYears,
+            "5y" => ReturnsPeriodKind.FiveYears,
             "custom" => ReturnsPeriodKind.Custom,
             _ => (ReturnsPeriodKind?)null,
         };

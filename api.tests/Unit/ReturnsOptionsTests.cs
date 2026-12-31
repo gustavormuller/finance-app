@@ -13,15 +13,14 @@ namespace Finance.Api.Tests.Unit;
 public sealed class ReturnsOptionsTests
 {
     [Fact]
-    public void Appsettings_binds_the_five_benchmarks_of_the_spec()
+    public void Appsettings_binds_the_four_benchmarks_of_the_spec()
     {
         var returns = Bind().GetSection(ReturnsOptions.Section).Get<ReturnsOptions>()!;
 
         Assert.Equal(
             [("CDI", BenchmarkType.DailyRate, "CDI", null, 0m),
-             ("IPCA6", BenchmarkType.MonthlyRate, "IPCA + 6%", "IPCA", 6m),
+             ("IPCA", BenchmarkType.MonthlyRate, "IPCA", null, 0m),
              ("IVVB11", BenchmarkType.Level, "S&P 500 (IVVB11)", null, 0m),
-             ("SELIC", BenchmarkType.DailyRate, "SELIC", null, 0m),
              ("USDBRL", BenchmarkType.Level, "Dólar", null, 0m)],
             returns.Benchmarks.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair =>
                 (pair.Key, pair.Value.Type, pair.Value.Label, pair.Value.Source, pair.Value.Spread)));

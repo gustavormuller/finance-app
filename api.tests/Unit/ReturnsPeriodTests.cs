@@ -1,4 +1,5 @@
-﻿using Finance.Api.Application.Returns;
+﻿using System.Globalization;
+using Finance.Api.Application.Returns;
 
 namespace Finance.Api.Tests.Unit;
 
@@ -32,6 +33,23 @@ public sealed class ReturnsPeriodTests
     {
         // The base day is then 2025-06-30, exactly a year before today: 365 days.
         Assert.Equal(new PeriodRange(new DateOnly(2025, 7, 1), MidYear), Resolve(ReturnsPeriodKind.TwelveMonths));
+    }
+
+    [Theory]
+    [InlineData(ReturnsPeriodKind.ThirtyDays, "2026-05-31", "2026-05-02")]
+    [InlineData(ReturnsPeriodKind.ThirtyDays, "2024-03-01", "2024-02-01")]
+    [InlineData(ReturnsPeriodKind.ThreeMonths, "2026-05-31", "2026-03-01")]
+    [InlineData(ReturnsPeriodKind.SixMonths, "2024-08-31", "2024-03-01")]
+    [InlineData(ReturnsPeriodKind.TwelveMonths, "2024-02-29", "2023-03-01")]
+    [InlineData(ReturnsPeriodKind.ThreeYears, "2024-02-29", "2021-03-01")]
+    [InlineData(ReturnsPeriodKind.FiveYears, "2026-12-31", "2022-01-01")]
+    public void A_preset_starts_the_day_after_the_day_that_long_before_today(ReturnsPeriodKind kind, string today, string first)
+    {
+        var day = DateOnly.Parse(today, CultureInfo.InvariantCulture);
+
+        var range = ReturnsPeriods.Resolve(kind, null, null, day, new DateOnly(2000, 1, 1), day);
+
+        Assert.Equal(new PeriodRange(DateOnly.Parse(first, CultureInfo.InvariantCulture), day), range);
     }
 
     [Fact]

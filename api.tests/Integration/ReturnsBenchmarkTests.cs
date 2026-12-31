@@ -43,26 +43,26 @@ public sealed class ReturnsBenchmarkTests(PostgresFixture postgres)
         Near(0.001500750125m, body.Benchmarks["CDI"]!.Total);
         Near(0.01251777161743595704m, body.Benchmarks["CDI"]!.Annualised);
 
-        // IPCA + 6%: July's 0.5% with the spread, 1.005 x 1.06^(1/12). June's row is on the base day.
-        Near(0.00989188831816975273m, body.Benchmarks["IPCA6"]!.Total);
-        Near(0.08508086459372448705m, body.Benchmarks["IPCA6"]!.Annualised);
+        // IPCA: July's 0.5%. June's row is on the base day.
+        Near(0.005m, body.Benchmarks["IPCA"]!.Total);
+        Near(0.04224175179081488338m, body.Benchmarks["IPCA"]!.Annualised);
 
         // Levels: 5.0 on 05-29 anchors USDBRL, 5.5 on 06-30 carries to the end; IVVB11 100 to 121.
         Assert.Equal(0.1m, body.Benchmarks["USDBRL"]!.Total);
         Near(1.20480983882878971169m, body.Benchmarks["USDBRL"]!.Annualised);
         Assert.Equal(0.21m, body.Benchmarks["IVVB11"]!.Total);
         Near(3.86118642539623366461m, body.Benchmarks["IVVB11"]!.Annualised);
-        Assert.Null(body.Benchmarks["SELIC"]);
+        Assert.DoesNotContain("SELIC", body.Benchmarks.Keys);
 
         Assert.Equal(45, body.Series.Count);
         // Benchmarks follow the portfolio in code order; configuration binding keeps no file order.
-        Assert.Equal(["date", "portfolio", "CDI", "IPCA6", "IVVB11", "USDBRL"], body.Series[0].Keys);
+        Assert.Equal(["date", "portfolio", "CDI", "IPCA", "IVVB11", "USDBRL"], body.Series[0].Keys);
         Assert.All(body.Series[0].Values.Skip(1), value => Assert.Equal(100m, value.GetDecimal()));
         var last = body.Series[^1];
         Assert.Equal(Today, last["date"].GetDateOnly());
         Assert.Equal(
-            (122.5m, 100.150075m, 100.989189m, 110m, 121m),
-            (last["portfolio"].GetDecimal(), last["CDI"].GetDecimal(), last["IPCA6"].GetDecimal(),
+            (122.5m, 100.150075m, 100.5m, 110m, 121m),
+            (last["portfolio"].GetDecimal(), last["CDI"].GetDecimal(), last["IPCA"].GetDecimal(),
                 last["USDBRL"].GetDecimal(), last["IVVB11"].GetDecimal()));
     }
 
@@ -81,7 +81,7 @@ public sealed class ReturnsBenchmarkTests(PostgresFixture postgres)
         var body = (await user.Client.GetFromJsonAsync<ReturnsBody>("/api/returns/portfolio", ct))!;
 
         Near(0.001500750125m, body.Benchmarks["CDI"]!.Total);
-        Assert.Equal(["CDI", "IPCA6", "IVVB11", "SELIC", "USDBRL"], body.Benchmarks.Keys.Order());
+        Assert.Equal(["CDI", "IPCA", "IVVB11", "USDBRL"], body.Benchmarks.Keys.Order());
         Assert.All(body.Benchmarks.Where(pair => pair.Key != "CDI"), pair => Assert.Null(pair.Value));
         Assert.All(body.Series, point => Assert.Equal(["date", "portfolio", "CDI"], point.Keys));
         Assert.Equal(0.225m, body.Twr!.Total);
