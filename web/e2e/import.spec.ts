@@ -218,7 +218,7 @@ for (const file of ['bb-extrato.xlsx', 'bb-extrato-2026-08.xls']) {
 
 /**
  * Spec 015 E2E test 20: the account's card reflects the import, and a statement in
- * review is found from another account's tab and from the old /import address.
+ * review is found from its card and from the old /import address.
  */
 test('the account shows the import in its card, and a review in progress is found from anywhere', async ({ page }) => {
   await devLogin(page, uniqueEmail('e2e-import-account'), 'Ada Lovelace');
@@ -227,19 +227,17 @@ test('the account shows the import in its card, and a review in progress is foun
 
   await uploadOfx(page, 'Nubank');
 
-  // Another account's tab says where the review is, instead of offering a drop zone,
-  // and the card of the account in review says so too.
+  // A review holds its own account only (030), and its card says so.
   await openImportTab(page, 'Inter');
-  await expect(page.getByText(/Há um extrato em revisão na conta Nubank\./)).toBeVisible();
+  await expect(page.getByTestId('drop-zone')).toBeVisible();
   await expect(
     page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Nubank', exact: true }) }),
   ).toContainText('Conta corrente · Extrato em revisão');
-  await expect(page.getByTestId('drop-zone')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Abrir a importação da conta Nubank' }).click();
-  await expect(page.getByRole('heading', { name: 'Nubank', exact: true })).toBeVisible();
+  await openImportTab(page, 'Nubank');
   await expect(page.getByText('O extrato extrato.ofx ainda está em revisão.')).toBeVisible();
+  await expect(page.getByTestId('drop-zone')).toHaveCount(0);
 
-  // So does the address the import used to have.
+  // The address the import used to have leads there too.
   await page.goto('/import');
   await expect(page).toHaveURL(/\/accounts\/[^/?]+\?tab=import$/);
   await expect(page.getByRole('heading', { name: 'Nubank', exact: true })).toBeVisible();
@@ -625,13 +623,12 @@ test('the history undoes a batch, and resumes or discards a statement in review'
 
 /**
  * 024: a tab still offering the drop zone after a statement went into review in another
- * tab. The API keeps one review per user; the refusal sends this tab to it.
+ * tab. The API keeps one review per account; the refusal sends this tab to it.
  */
 test('an upload from a tab that missed a review started elsewhere is sent to that review', async ({ page }) => {
   await devLogin(page, uniqueEmail('e2e-import-two-tabs'), 'Grace Hopper');
   await createAccount(page, 'Nubank');
-  await createAccount(page, 'Inter');
-  await openImportTab(page, 'Inter');
+  await openImportTab(page, 'Nubank');
   await expect(page.getByTestId('drop-zone')).toBeVisible();
 
   const other = await page.context().newPage();
@@ -640,8 +637,5 @@ test('an upload from a tab that missed a review started elsewhere is sent to tha
 
   await page.getByLabel('Escolher arquivo').setInputFiles(fixture('extrato.ofx'));
 
-  await expect(page.getByText(/Há um extrato em revisão na conta Nubank\./)).toBeVisible();
-  await page.getByRole('link', { name: 'Abrir a importação da conta Nubank' }).click();
-  await expect(page.getByRole('heading', { name: 'Nubank', exact: true })).toBeVisible();
   await expect(page.getByText('O extrato extrato.ofx ainda está em revisão.')).toBeVisible();
 });

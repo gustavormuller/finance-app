@@ -61,11 +61,19 @@ export default defineConfig({
     },
   ],
   // scripts/verify-e2e.sh starts Postgres and the API; Playwright starts the
-  // frontend itself and reuses an already-running dev server when there is one.
-  webServer: {
-    command: 'npm run dev',
-    url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  // frontend itself and reuses an already-running dev server when there is one, and the
+  // stand-in for Pluggy that bank-sync.spec.ts needs (030).
+  webServer: [
+    {
+      command: 'npm run dev',
+      url: BASE_URL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      command: 'node e2e/pluggy-stub.mjs',
+      url: `http://127.0.0.1:${process.env.PLUGGY_STUB_PORT ?? 5179}/health`,
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 });

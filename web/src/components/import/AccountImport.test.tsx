@@ -113,7 +113,7 @@ describe('AccountImport, the file step', () => {
   });
 });
 
-describe('AccountImport, the history and the one statement in review', () => {
+describe('AccountImport, the history and the statement in review', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   const itau = account('acc-0', 'Itaú');
@@ -140,23 +140,17 @@ describe('AccountImport, the history and the one statement in review', () => {
     expect(await screen.findByText('Nenhuma importação nesta conta ainda.')).toBeInTheDocument();
   });
 
-  /** Spec 015 test 12. */
-  it("points to the other account when that account's statement is in review", async () => {
-    const user = userEvent.setup();
+  /** Spec 030, decision 14; before it, another account's review closed this one's drop zone. */
+  it("takes a statement while another account's is in review", async () => {
     stubAccountsApi({
       accounts: [itau, nubank],
-      imports: [batch('b-itau', itau, { fileName: 'itau.ofx', status: 'Staged', committedCount: null, committedAt: null })],
+      imports: [batch('b-itau', itau, { status: 'Staged', committedCount: null, committedAt: null })],
     });
-    const router = renderAt('/accounts/acc-1?tab=import');
+    renderAt('/accounts/acc-1?tab=import');
 
-    expect(await screen.findByText(/Há um extrato em revisão na conta Itaú\./)).toBeInTheDocument();
-    expect(screen.queryByTestId('drop-zone')).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('link', { name: 'Abrir a importação da conta Itaú' }));
-
-    await waitFor(() => expect(router.state.location.pathname).toBe('/accounts/acc-0'));
-    expect(router.state.location.search).toEqual({ tab: 'import' });
-    expect(await screen.findByText('O extrato itau.ofx ainda está em revisão.')).toBeInTheDocument();
+    expect(await screen.findByTestId('drop-zone')).toBeInTheDocument();
+    expect(await screen.findByText('Nenhuma importação nesta conta ainda.')).toBeInTheDocument();
+    expect(screen.getByTestId('drop-zone')).toBeInTheDocument();
   });
 
   /** Spec 015 test 13. */

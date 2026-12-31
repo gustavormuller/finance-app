@@ -53,10 +53,16 @@ step "starting API at $API_URL"
 # database is shared by every test and kept between runs. Refused outside Development.
 # Ai__FakeProvider=true: AI calls get a canned answer and never leave the machine (009).
 # Refused outside Development too.
+# Pluggy__* and Auth__AllowedEmails: the bank sync reads web/e2e/pluggy-stub.mjs with made-up
+# credentials, over whatever real ones the developer's user secrets hold (030).
 ASPNETCORE_ENVIRONMENT=Development \
   MarketData__ScheduledSync=false \
   MarketData__FakeProviders=true \
   Ai__FakeProvider=true \
+  Auth__AllowedEmails=@example.com \
+  Pluggy__BaseUrl="http://127.0.0.1:${PLUGGY_STUB_PORT:-5179}/" \
+  Pluggy__ClientId=e2e Pluggy__ClientSecret=e2e \
+  env "Pluggy__Items__Banco Azul=e2e-item" \
   dotnet "$ROOT_DIR/api/bin/Debug/net10.0/Finance.Api.dll" \
   --contentRoot "$ROOT_DIR/api" --urls "$API_URL" &
 API_PID=$!

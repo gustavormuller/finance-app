@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { Landmark, Sparkles } from 'lucide-react';
 
 import type {
   Category,
@@ -254,6 +254,18 @@ function CategoryCell({
         >
           <Sparkles aria-hidden className="size-3" />
           IA
+        </span>
+      )}
+      {row.categorySource === 'Provider' && (
+        <span
+          data-testid="bank-marker"
+          role="img"
+          aria-label={categorySourceLabels.Provider}
+          title={categorySourceLabels.Provider}
+          className="bg-secondary text-secondary-foreground inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-xs font-medium"
+        >
+          <Landmark aria-hidden className="size-3" />
+          Banco
         </span>
       )}
     </div>

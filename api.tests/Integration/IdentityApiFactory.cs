@@ -148,6 +148,10 @@ internal sealed class IdentityApiFactory(
                 // Development may leave the list empty; any other host refuses to boot (030).
                 // Set either way, so a list in the developer's own user secrets stays out.
                 ["Auth:AllowedEmails"] = environment == "Development" ? "" : "owner@example.com",
+
+                // The developer's user secrets may hold the real bank connection (030): no
+                // test reaches it unless it brings its own.
+                ["Pluggy:ClientSecret"] = "",
             }).AddInMemoryCollection(settings ?? new Dictionary<string, string?>()));
 
         builder.ConfigureServices(services =>

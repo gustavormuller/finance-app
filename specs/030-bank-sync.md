@@ -84,7 +84,7 @@ On **Contas**:
 
 - "Atualizar bancos" with the time each bank was last read
 - First use: the list of bank accounts, each with "Criar conta" or "Vincular a uma conta existente"
-- After a sync, one line per account, e.g. "PicPay: 12 novos, 3 pendentes", with "Revisar", which opens the existing preview
+- After a sync, one line per account, e.g. "PicPay: 12 novos, 3 pendentes", with "Revisar", which leads to that account's import tab, where the review waits
 - Transfers suggested by decision 12 are marked in the preview, as AI suggestions are
 - Nothing is shown when the endpoints answer 404
 

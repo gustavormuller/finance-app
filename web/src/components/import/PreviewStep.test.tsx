@@ -190,4 +190,16 @@ describe('PreviewStep', () => {
     expect(within(second!).queryByTestId('ai-marker')).not.toBeInTheDocument();
     expect(within(third!).queryByTestId('ai-marker')).not.toBeInTheDocument();
   });
+
+  /** Spec 030, decision 12. */
+  it('marks a transfer the bank pointed out', () => {
+    renderStep([
+      row({ id: 'r1', rowNumber: 1, status: 'Ready', categorySource: 'Provider' }),
+      row({ id: 'r2', rowNumber: 2, status: 'Ready', categorySource: 'History' }),
+    ]);
+
+    const [first, second] = screen.getAllByTestId('staged-row-Ready');
+    expect(within(first!).getByTestId('bank-marker')).toHaveAccessibleName('Transferência indicada pelo banco');
+    expect(within(second!).queryByTestId('bank-marker')).not.toBeInTheDocument();
+  });
 });

@@ -113,7 +113,8 @@ export interface DownloadedFile {
 
 // ---- import -----------------------------------------------------------------
 
-export type ImportSource = 'Ofx' | 'Csv' | 'Spreadsheet';
+/** `Pluggy` is the bank connection (030): a batch no file was uploaded for. */
+export type ImportSource = 'Ofx' | 'Csv' | 'Spreadsheet' | 'Pluggy';
 
 export type ImportBatchStatus = 'Staged' | 'Committed';
 
@@ -126,7 +127,7 @@ export type SignMode = 'Signed' | 'SignedInverted' | 'DebitCredit';
  * default, the only rows "Sugerir com IA" sends; `Ai` came from that; `User` was picked
  * by hand in the preview.
  */
-export type CategorySource = 'None' | 'History' | 'Default' | 'Ai' | 'User';
+export type CategorySource = 'None' | 'History' | 'Default' | 'Ai' | 'User' | 'Provider';
 
 /** The cultures the API's amount parser knows. Case-sensitive, stored as written. */
 export type AmountCulture = 'pt-BR' | 'en-US';
@@ -595,6 +596,42 @@ export interface Comparison {
   points: ComparePoint[];
 }
 
+// ---- Bank sync (030) ------------------------------------------------------------
+
+/** An account at the bank. `readAt` is when Pluggy last read it; `accountId` the account it feeds. */
+export interface BankAccount {
+  externalId: string;
+  bank: string;
+  name: string;
+  type: AccountType;
+  lastDigits: string | null;
+  balance: number;
+  currency: string;
+  readAt: string | null;
+  accountId: string | null;
+}
+
+/** `problems` names the banks that did not answer. */
+export interface BankAccounts {
+  accounts: BankAccount[];
+  problems: string[];
+}
+
+/** What a sync did for one linked account. With a `problem`, `batchId` is the batch already in review. */
+export interface BankSyncResult {
+  accountId: string;
+  accountName: string;
+  batchId: string | null;
+  ready: number;
+  duplicates: number;
+  invalid: number;
+  pending: number;
+  problem: string | null;
+}
+
+/** Feed an account that exists, or a new one. */
+export type BankLink = { accountId: string } | { create: { name: string } };
+
 // ---- AI ------------------------------------------------------------------------
 
 export type AnalysisStatus = 'Pending' | 'Running' | 'Completed' | 'Failed';
@@ -757,6 +794,17 @@ export const api = {
     request<Account>(`/api/accounts/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
 
   deleteAccount: (id: string) => request<void>(`/api/accounts/${id}`, { method: 'DELETE' }),
+
+  /** 404 to everyone but the owner of a configured bank connection. */
+  listBankAccounts: () => request<BankAccounts>('/api/bank-sync/accounts'),
+
+  linkBankAccount: (externalId: string, link: BankLink) =>
+    request<void>(`/api/bank-sync/accounts/${encodeURIComponent(externalId)}/link`, {
+      method: 'PUT',
+      body: JSON.stringify(link),
+    }),
+
+  syncBanks: () => request<BankSyncResult[]>('/api/bank-sync', { method: 'POST' }),
 
   listCategories: () => request<Category[]>('/api/categories'),
 

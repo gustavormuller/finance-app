@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { api, type AccountInput } from '@/api/finance';
 import AccountForm from '@/components/accounts/AccountForm';
 import AccountList from '@/components/accounts/AccountList';
+import BankSync from '@/components/accounts/BankSync';
 import { useAccounts, useBalances, useImports } from '@/components/accounts/queries';
 import Alert from '@/components/Alert';
 import Card from '@/components/Card';
@@ -93,6 +94,9 @@ export default function AccountsPage(): React.JSX.Element {
           </AccountForm>
         </Card>
       )}
+
+      {/* Hidden with the new-account form open: both create accounts. */}
+      {accounts.data && !opening && <BankSync accounts={accounts.data} />}
 
       {accounts.isError && <Alert>Não foi possível carregar as contas. Recarregue a página para tentar de novo.</Alert>}
 

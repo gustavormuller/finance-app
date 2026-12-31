@@ -1,0 +1,65 @@
+/**
+ * Pluggy's API as the E2E run sees it (030): one invented bank with an account and a card.
+ * Started by playwright.config.ts; scripts/verify-e2e.sh points the API at it, with
+ * made-up credentials, so a run never reaches the owner's bank.
+ */
+import { createServer } from 'node:http';
+import process from 'node:process';
+import { URL } from 'node:url';
+
+const PORT = Number(process.env.PLUGGY_STUB_PORT ?? 5179);
+
+const accounts = [
+  { id: 'e2e-conta', type: 'BANK', name: 'Conta Azul', number: '0001/12345-6', currencyCode: 'BRL', balance: 2000 },
+  { id: 'e2e-cartao', type: 'CREDIT', name: 'Cartão Azul', number: '7788', currencyCode: 'BRL', balance: 80.5 },
+];
+
+const row = (id, date, description, amount, category, status = 'POSTED') => ({
+  id, date, description, amount, category, status, currencyCode: 'BRL',
+});
+
+const rows = {
+  'e2e-conta': [
+    row('c1', '2026-03-10T15:00:00.000Z', 'Pix recebido Ada', 500, 'Transfer - PIX'),
+    row('c2', '2026-03-11T01:30:00.000Z', 'Pagamento de fatura', -120, 'Credit card payment'),
+    row('c3', '2026-03-12T15:00:00.000Z', 'Padaria Central', -12.5, 'Groceries'),
+    row('c4', '2026-03-12T15:00:00.000Z', 'Padaria Central', -12.5, 'Groceries'),
+    row('c5', '2026-03-13T15:00:00.000Z', 'Mercado', -30, 'Groceries', 'PENDING'),
+  ],
+  'e2e-cartao': [row('k1', '2026-03-12T15:00:00.000Z', 'Farmácia', 80.5, 'Pharmacy')],
+};
+
+/** Two rows a page, so a sync has to follow the cursor. */
+function page(accountId, after) {
+  const all = rows[accountId] ?? [];
+  const end = after + 2;
+  return { results: all.slice(after, end), next: end < all.length ? `?accountId=${accountId}&after=${end}` : null };
+}
+
+function answer(url) {
+  const [, first, second] = url.pathname.split('/');
+
+  switch (first) {
+    case 'health':
+      return {};
+    case 'auth':
+      return { apiKey: 'stub' };
+    case 'items':
+      return { id: second, lastUpdatedAt: '2026-03-13T12:00:00.000Z' };
+    case 'accounts':
+      return second
+        ? accounts.find((account) => account.id === second)
+        : { results: url.searchParams.get('itemId') === 'e2e-item' ? accounts : [] };
+    case 'v2':
+      return page(url.searchParams.get('accountId'), Number(url.searchParams.get('after') ?? 0));
+    default:
+      return undefined;
+  }
+}
+
+createServer((request, response) => {
+  const body = answer(new URL(request.url ?? '/', `http://127.0.0.1:${PORT}`));
+  request.resume();
+  response.writeHead(body ? 200 : 404, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify(body ?? {}));
+}).listen(PORT, '127.0.0.1');
