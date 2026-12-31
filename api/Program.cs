@@ -11,6 +11,7 @@ using Finance.Api.Endpoints;
 using Finance.Api.Infrastructure;
 using Finance.Api.Infrastructure.Ai;
 using Finance.Api.Infrastructure.BankSync;
+using Finance.Api.Infrastructure.Binance;
 using Finance.Api.Infrastructure.MarketData;
 using Microsoft.EntityFrameworkCore;
 
@@ -61,6 +62,9 @@ builder.Services.AddScoped<SnapshotRebuild>();
 builder.Services.AddScoped<PositionQueries>();
 builder.Services.AddScoped<BankInvestments>();
 builder.Services.AddScoped<MovementCommands>();
+
+// 034: the owner's trades at Binance.
+builder.Services.AddBinance();
 
 // 008's returns: the benchmarks they compare with, and the reads behind /api/returns.
 builder.Services.AddOptions<ReturnsOptions>().BindConfiguration(ReturnsOptions.Section);
@@ -177,6 +181,7 @@ app.MapBankSyncEndpoints();
 app.MapDashboardEndpoints();
 app.MapMarketDataEndpoints();
 app.MapInvestmentEndpoints();
+app.MapBinanceEndpoints();
 app.MapReturnsEndpoints();
 app.MapCompareEndpoints();
 app.MapAiEndpoints();

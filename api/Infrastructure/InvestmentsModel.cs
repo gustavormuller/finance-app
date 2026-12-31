@@ -47,6 +47,7 @@ internal static class InvestmentsModel
             movement.Property(entity => entity.Fees).HasColumnType(CashColumnType);
             movement.Property(entity => entity.Currency).HasColumnType("char(3)").IsRequired();
             movement.Property(entity => entity.Notes).HasMaxLength(300);
+            movement.Property(entity => entity.ExternalId).HasMaxLength(100);
 
             movement.HasOne<AppUser>()
                 .WithMany()
@@ -62,6 +63,11 @@ internal static class InvestmentsModel
 
             // Every position calculation: one user's asset, in date order.
             movement.HasIndex(entity => new { entity.UserId, entity.AssetId, entity.Date });
+
+            // An order is imported once (034, decision 5).
+            movement.HasIndex(entity => new { entity.UserId, entity.ExternalId })
+                .IsUnique()
+                .HasFilter("\"ExternalId\" IS NOT NULL");
         });
 
         modelBuilder.Entity<PortfolioDaily>(daily =>

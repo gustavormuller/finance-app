@@ -1,5 +1,5 @@
 /**
- * Pluggy's API as the E2E run sees it (030): one invented bank with an account and a card.
+ * Pluggy's API as the E2E run sees it (030), and Binance's (034): one invented bank with an account and a card.
  * Started by playwright.config.ts; scripts/verify-e2e.sh points the API at it, with
  * made-up credentials, so a run never reaches the owner's bank.
  */
@@ -41,6 +41,20 @@ const investments = [
   },
 ];
 
+/** The same process answers as Binance (034): one invented coin, bought twice. */
+const fill = (id, orderId, date) => ({
+  id, orderId, qty: '15.00000000', quoteQty: '120.00', commission: '0.01500000', commissionAsset: 'E2ECOIN',
+  time: Date.parse(date), isBuyer: true,
+});
+
+const binance = {
+  '/api/v3/time': () => ({ serverTime: Date.now() }),
+  '/api/v3/ticker/price': () => [{ symbol: 'E2ECOINBRL', price: '10.00' }],
+  '/api/v3/account': () => ({ balances: [{ asset: 'E2ECOIN', free: '29.97000000', locked: '0.00000000' }] }),
+  '/api/v3/myTrades': () => [fill(1, 1, '2026-03-10T15:00:00.000Z'), fill(2, 2, '2026-03-12T15:00:00.000Z')],
+  '/sapi/v1/account/apiRestrictions': () => ({ enableReading: true }),
+};
+
 /** Two rows a page, so a sync has to follow the cursor. */
 function page(accountId, after) {
   const all = rows[accountId] ?? [];
@@ -49,6 +63,10 @@ function page(accountId, after) {
 }
 
 function answer(url) {
+  if (binance[url.pathname]) {
+    return binance[url.pathname]();
+  }
+
   const [, first, second] = url.pathname.split('/');
 
   switch (first) {

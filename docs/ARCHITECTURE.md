@@ -828,6 +828,8 @@ Auth__AllowedEmails=                 # who may sign in, comma separated (030)
 Pluggy__ClientId=                    # the owner's bank connection (030); empty turns it off
 Pluggy__ClientSecret=
 Pluggy__Items__<bank name>=          # one line per connected bank: its Pluggy item id
+Binance__ApiKey=                     # the owner's Binance account (034), a key that can only read; empty turns it off
+Binance__SecretKey=
 DataProtection__KeyPath=/keys        # persistent volume, otherwise cookies invalidate on every deploy
 
 # E-mail

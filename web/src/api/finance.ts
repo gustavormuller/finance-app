@@ -333,6 +333,15 @@ export interface BankInvestment {
   date: string;
 }
 
+/** One coin of a Binance import (034): `held` is Binance's balance, `quantity` what the movements add up to. */
+export interface BinanceCoinResult {
+  ticker: string;
+  added: number;
+  quantity: number;
+  held: number;
+  problem: string | null;
+}
+
 export interface BankInvestments {
   total: number;
   investments: BankInvestment[];
@@ -946,6 +955,11 @@ export const api = {
   portfolioSummary: () => request<PortfolioSummary>('/api/investments/summary'),
 
   bankInvestments: () => request<BankInvestments>('/api/investments/bank'),
+
+  /** 404 to everyone but the owner of a configured key (034). */
+  binance: () => request<{ imported: boolean }>('/api/investments/binance'),
+
+  importBinance: () => request<BinanceCoinResult[]>('/api/investments/binance', { method: 'POST' }),
 
   addAsset: (input: AddAssetInput) =>
     request<Position>('/api/investments/assets', { method: 'POST', body: JSON.stringify(input) }),

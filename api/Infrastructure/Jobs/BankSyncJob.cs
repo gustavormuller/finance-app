@@ -1,5 +1,7 @@
 using Finance.Api.Application;
+using Finance.Api.Application.Investments;
 using Finance.Api.Infrastructure.BankSync;
+using Finance.Api.Infrastructure.Binance;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -9,11 +11,13 @@ namespace Finance.Api.Infrastructure.Jobs;
 /// 031: reads the owner's banks at startup and then every <c>Pluggy:SyncEveryMinutes</c>.
 /// An interval and not a cron expression: the app runs on a computer that may be off at any
 /// given hour. Pluggy itself refreshes about once a day, so a run usually finds nothing.
+/// Binance is read in the same run, for whoever imported from it once (034).
 /// </summary>
 /// <remarks>Each user in a scope of their own, acting for them, so the query filters stay on.</remarks>
 public sealed class BankSyncJob(
     IServiceScopeFactory scopes,
     IOptions<PluggyOptions> options,
+    IOptions<BinanceOptions> binance,
     AllowedEmails allowed,
     TimeProvider clock,
     ILogger<BankSyncJob> logger)
@@ -21,7 +25,7 @@ public sealed class BankSyncJob(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!options.Value.IsConfigured || options.Value.SyncEveryMinutes <= 0)
+        if (!(options.Value.IsConfigured || binance.Value.IsConfigured) || options.Value.SyncEveryMinutes <= 0)
         {
             return;
         }
@@ -50,6 +54,16 @@ public sealed class BankSyncJob(
 
         foreach (var user in users.Where(user => allowed.Lists(user.Email)))
         {
+            if (binance.Value.IsConfigured)
+            {
+                await ImportAsync(user.Id, stoppingToken);
+            }
+
+            if (!options.Value.IsConfigured)
+            {
+                continue;
+            }
+
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<ActingUser>().ActAs(user.Id);
             var results = await scope.ServiceProvider.GetRequiredService<Application.BankSync>().SyncAsync(user.Id, stoppingToken);
@@ -57,6 +71,27 @@ public sealed class BankSyncJob(
             logger.LogInformation(
                 "Bank sync: {Accounts} accounts, {Added} rows added, {Removed} removed, {Problems} with a problem.",
                 results.Count, results.Sum(each => each.Added), results.Sum(each => each.Removed), results.Count(each => each.Problem is not null));
+        }
+    }
+
+    /// <summary>In a scope of its own: a failure here leaves the banks to be read.</summary>
+    private async Task ImportAsync(Guid userId, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<ActingUser>().ActAs(userId);
+            var import = scope.ServiceProvider.GetRequiredService<BinanceImport>();
+
+            if (await import.ImportedAsync(stoppingToken))
+            {
+                var results = await import.ImportAsync(userId, stoppingToken);
+                logger.LogInformation("Binance: {Coins} coins read, {Added} movements added.", results.Count, results.Sum(each => each.Added));
+            }
+        }
+        catch (Exception error) when (!stoppingToken.IsCancellationRequested)
+        {
+            logger.LogWarning(error, "Binance could not be read; it is tried again with the next bank sync.");
         }
     }
 }
