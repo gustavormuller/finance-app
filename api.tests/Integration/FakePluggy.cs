@@ -34,9 +34,13 @@ internal sealed class FakePluggy : HttpMessageHandler
 
     public sealed record PaymentData(PaymentParty? Payer);
 
-    public sealed record PaymentParty(string? RoutingNumberISPB);
+    public sealed record PaymentParty(string? RoutingNumberISPB, PartyDocument? DocumentNumber = null);
+
+    public sealed record PartyDocument(string Type, string Value);
 
     public static PaymentData PixFrom(string ispb) => new(new PaymentParty(ispb));
+
+    public static PaymentData PixBy(string type, string document) => new(new PaymentParty(null, new PartyDocument(type, document)));
 
     public sealed record CardMetadata(int TotalInstallments, string? BillPostDate);
 

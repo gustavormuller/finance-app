@@ -23,6 +23,9 @@ public sealed class PluggyOptions
     /// </summary>
     public Dictionary<string, string> SalaryBanks { get; set; } = [];
 
+    /// <summary>The owner's companies, by name, to their CNPJ (040): what they send is the company's income.</summary>
+    public Dictionary<string, string> Companies { get; set; } = [];
+
     /// <summary>How often the banks are read without being asked (031); 0 turns it off.</summary>
     public int SyncEveryMinutes { get; set; } = 60;
 

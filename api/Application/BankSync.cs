@@ -221,6 +221,7 @@ public sealed class BankSync(
         await database.Transactions.Where(transaction => vanished.Contains(transaction.Id)).ExecuteDeleteAsync(ct);
 
         await FileSalaryAsync(account, sent, ct);
+        await FileMoneyInAsync(userId, account, bank.IsCard, sent, ct);
 
         await EndAtAsync(account, bank.IsCard ? read.LaterInstalments - bank.Balance : bank.Balance, ct);
 
@@ -277,6 +278,79 @@ public sealed class BankSync(
     }
 
     /// <summary>
+    /// Money in that is not plain income: the owner's company, a friend's share, savings
+    /// coming back, a refund (040).
+    /// </summary>
+    private async Task FileMoneyInAsync(Guid userId, Account account, bool card, IReadOnlyList<BankTransaction> sent, CancellationToken ct)
+    {
+        var companies = options.Value.Companies.Values.Select(MoneyIn.Digits).Where(cnpj => cnpj.Length > 0).ToHashSet();
+        var kinds = sent.ToLookup(row => MoneyIn.KindOf(row, card, companies), row => row.Id);
+
+        IQueryable<Transaction> Rows(MoneyInKind kind)
+        {
+            var ids = kinds[kind].ToList();
+            return database.Transactions.Where(row => row.AccountId == account.Id && ids.Contains(row.ExternalId!));
+        }
+
+        await FileAsync(Rows(MoneyInKind.Savings), DefaultCategories.TransferName, ct);
+        await FileAsync(Rows(MoneyInKind.TopUp), DefaultCategories.OtherExpenseName, ct);
+
+        foreach (var (kind, name, side) in new[]
+                 {
+                     (MoneyInKind.Company, MoneyIn.CompanyCategory, CategoryKind.Income),
+                     (MoneyInKind.Reimbursement, MoneyIn.ReimbursementCategory, CategoryKind.Expense),
+                 })
+        {
+            if (await Rows(kind).AnyAsync(row => row.CategorySource != CategorySource.User, ct))
+            {
+                await EnsureCategoryAsync(userId, name, side, ct);
+                await FileAsync(Rows(kind), name, ct);
+            }
+        }
+
+        await FileRefundsAsync(account, await Rows(MoneyInKind.Refund).AsNoTracking().ToListAsync(ct), ct);
+    }
+
+    /// <summary>Under the bank's expense category, else with the purchase given back, else "Outros".</summary>
+    private async Task FileRefundsAsync(Account account, List<Transaction> refunds, CancellationToken ct)
+    {
+        if (refunds.Count == 0)
+        {
+            return;
+        }
+
+        var purchases = await (
+                from row in database.Transactions
+                join category in database.Categories on row.CategoryId equals category.Id
+                where row.AccountId == account.Id && row.Money.Amount < 0m
+                select new Purchase(row.Date, row.Money.Amount, category.Id, category.Kind))
+            .ToListAsync(ct);
+        var names = await database.Categories
+            .Where(category => category.ParentId == null)
+            .ToDictionaryAsync(category => category.Name, category => category.Id, ct);
+
+        foreach (var refund in refunds)
+        {
+            var id = BankCategories.NameFor(refund.ProviderCategory) is { } name && names.TryGetValue(name, out var named)
+                ? named
+                : MoneyIn.GivenBack(new BankRow(refund.Id, refund.Date, refund.Money.Amount), purchases)
+                    ?? names.GetValueOrDefault(DefaultCategories.OtherExpenseName);
+
+            await FileAsync(database.Transactions.Where(row => row.Id == refund.Id), id, ct);
+        }
+    }
+
+    /// <summary>One of the two 040 brought, on the first row that needs it.</summary>
+    private async Task EnsureCategoryAsync(Guid userId, string name, CategoryKind kind, CancellationToken ct)
+    {
+        if (!await database.Categories.AnyAsync(category => category.ParentId == null && category.Name == name, ct))
+        {
+            database.Categories.Add(new Category { UserId = userId, Name = name, Kind = kind, CreatedAt = clock.GetUtcNow() });
+            await database.SaveChangesAsync(ct);
+        }
+    }
+
+    /// <summary>
     /// The bank's row that paid a linked card's bill is a transfer, or the bill would count
     /// on top of its purchases (036). Found by the payment the card received.
     /// </summary>
@@ -306,15 +380,21 @@ public sealed class BankSync(
     {
         var id = await database.Categories
             .Where(each => each.ParentId == null && each.Name == category)
-            .Select(each => (Guid?)each.Id)
+            .Select(each => each.Id)
             .SingleOrDefaultAsync(ct);
 
-        if (id is { } found)
+        await FileAsync(rows, id, ct);
+    }
+
+    /// <summary>Nothing happens when the category does not exist, which is an empty id.</summary>
+    private static async Task FileAsync(IQueryable<Transaction> rows, Guid category, CancellationToken ct)
+    {
+        if (category != Guid.Empty)
         {
             await rows
-                .Where(row => row.CategorySource != CategorySource.User && row.CategoryId != found)
+                .Where(row => row.CategorySource != CategorySource.User && row.CategoryId != category)
                 .ExecuteUpdateAsync(set => set
-                    .SetProperty(row => row.CategoryId, found)
+                    .SetProperty(row => row.CategoryId, category)
                     .SetProperty(row => row.CategorySource, CategorySource.Provider), ct);
         }
     }
