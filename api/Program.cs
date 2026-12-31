@@ -99,7 +99,7 @@ Require(
     "the directory holding the Data Protection key ring; without one, every restart "
     + "invalidates every session");
 
-AllowedEmails.RefuseEmptyOutsideDevelopment(app.Configuration, app.Environment);
+AllowedEmails.RefuseOpenOutsideDevelopment(app.Configuration, app.Environment);
 
 MarketDataSetup.RefuseFakeProvidersOutsideDevelopment(app.Configuration, app.Environment);
 
@@ -172,6 +172,7 @@ app.MapCategoryEndpoints();
 app.MapTransactionEndpoints();
 app.MapImportEndpoints();
 app.MapCsvTemplateEndpoints();
+app.MapBankSyncEndpoints();
 app.MapDashboardEndpoints();
 app.MapMarketDataEndpoints();
 app.MapInvestmentEndpoints();

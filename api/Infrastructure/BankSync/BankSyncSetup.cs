@@ -10,6 +10,8 @@ public static class BankSyncSetup
         // connection and account ids; PluggyException says what the log needs.
         services.AddHttpClient<PluggyClient>(client => client.Timeout = TimeSpan.FromSeconds(30)).RemoveAllLoggers();
 
+        services.AddScoped<Application.BankSync>();
+
         return services;
     }
 }

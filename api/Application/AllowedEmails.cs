@@ -9,6 +9,11 @@ namespace Finance.Api.Application;
 /// An empty list lets everyone in, which only Development and the test hosts may have:
 /// anywhere else it refuses the boot. What must never be open, not even there, asks
 /// <see cref="Lists"/>, which an empty list answers with no.
+/// <para>
+/// An entry starting with <c>@</c> lists a whole domain. The E2E run needs one, because each
+/// of its tests signs in a new address; outside Development it refuses the boot, where
+/// <c>@gmail.com</c> would open the app to everyone.
+/// </para>
 /// </remarks>
 public sealed class AllowedEmails(IConfiguration configuration)
 {
@@ -22,11 +27,25 @@ public sealed class AllowedEmails(IConfiguration configuration)
     public bool MaySignIn(string email) => emails.Count == 0 || Lists(email);
 
     /// <summary>Whether this address is on the list by name.</summary>
-    public bool Lists(string? email) => email is not null && emails.Contains(email.Trim());
+    public bool Lists(string? email) => email is not null
+        && (emails.Contains(email.Trim()) || emails.Contains(email.Trim()[Math.Max(email.Trim().LastIndexOf('@'), 0)..]));
 
-    public static void RefuseEmptyOutsideDevelopment(IConfiguration configuration, IHostEnvironment environment)
+    public static void RefuseOpenOutsideDevelopment(IConfiguration configuration, IHostEnvironment environment)
     {
-        if (!environment.IsDevelopment() && new AllowedEmails(configuration).emails.Count == 0)
+        if (environment.IsDevelopment())
+        {
+            return;
+        }
+
+        var emails = new AllowedEmails(configuration).emails;
+
+        if (emails.Any(email => email.StartsWith('@')))
+        {
+            throw new InvalidOperationException(
+                $"{Key} lists a whole domain, which is refused outside Development. List each address in full.");
+        }
+
+        if (emails.Count == 0)
         {
             throw new InvalidOperationException(
                 $"{Key} is not configured. It is the comma-separated list of the Google addresses allowed to sign "

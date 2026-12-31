@@ -819,6 +819,9 @@ ConnectionStrings__Default=Host=postgres;Database=financas;Username=...;Password
 Google__ClientId=
 Google__ClientSecret=
 Auth__AllowedEmails=                 # who may sign in, comma separated (030)
+Pluggy__ClientId=                    # the owner's bank connection (030); empty turns it off
+Pluggy__ClientSecret=
+Pluggy__Items__<bank name>=          # one line per connected bank: its Pluggy item id
 DataProtection__KeyPath=/keys        # persistent volume, otherwise cookies invalidate on every deploy
 
 # E-mail
@@ -959,10 +962,11 @@ Portfolio value per day is expensive to compute on demand and mandatory for TWR.
 Editing an old movement triggers `rebuild-snapshots-from(date)`.
 *Consequence:* the table can be truncated and rebuilt at any time without loss.
 
-### ADR-012 — Cascading categorization with AI on the last rung
+### ADR-012 — Cascading categorization with AI on the last rung *(amended in 030)*
 User rule → normalized description history → AI. ~90% stops before the AI.
 It is the cascade, not the batching, that keeps the AI cost negligible.
 *Requires:* description normalization (stripping digits, dates, IDs) for rung 2 to work.
+**Amendment (030).** One rung more, between history and AI: when the bank connection says a row is the owner's own money moving (between their accounts, a card bill, into or out of an investment), it suggests Transferência. History still wins. Every other category the bank sends is stored on the row and used for nothing yet.
 
 ### ADR-013 — LGPD enters the roadmap before public release
 With users outside the known circle, the project becomes the controller of third-party financial data. A privacy policy, a legal basis and working account deletion stop being optional.

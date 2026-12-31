@@ -70,7 +70,8 @@ public sealed class AllowedEmailsTests(PostgresFixture postgres)
     [Theory]
     [InlineData("")]
     [InlineData(" , ")]
-    public async Task Production_without_a_list_does_not_boot(string emails)
+    [InlineData("owner@example.com, @gmail.com")]
+    public async Task Production_without_a_list_of_whole_addresses_does_not_boot(string emails)
     {
         await using var factory = new IdentityApiFactory(
             postgres.ConnectionString, environment: "Production", settings: Allowing(emails));
