@@ -21,6 +21,9 @@ public static class AuthenticationSetup
     /// <summary>Where the browser lands when Google will not vouch for the address.</summary>
     public const string UnverifiedEmailPath = "/login?error=unverified";
 
+    /// <summary>Where the browser lands when the address is not on the list (030).</summary>
+    public const string NotAllowedPath = "/login?error=not_allowed";
+
     /// <summary>Where the browser lands when the person refused the consent screen.</summary>
     public const string SignInCancelledPath = "/login?error=cancelled";
 
@@ -135,6 +138,7 @@ public static class AuthenticationSetup
                 context.Response.Redirect(outcome switch
                 {
                     ExternalSignInOutcome.SignedIn => SignedInPath,
+                    ExternalSignInOutcome.NotAllowed => NotAllowedPath,
                     _ => UnverifiedEmailPath,
                 });
             };
@@ -176,14 +180,14 @@ public static class AuthenticationSetup
             };
         });
 
+        services.AddSingleton<AllowedEmails>();
         services.AddScoped<ExternalSignIn>();
 
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-            // ADR-010 requires this: open registration means a bot loop on the endpoint
-            // that creates rows.
+            // ADR-010 requires this: the endpoint is reachable by anyone, allowed or not.
             options.AddPolicy(GoogleSignInPolicy, context =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     context.Connection.RemoteIpAddress?.ToString() ?? "unknown",

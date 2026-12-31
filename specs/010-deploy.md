@@ -140,6 +140,7 @@ ConnectionStrings__Default=Host=postgres;Database=finance;Username=finance;Passw
 POSTGRES_PASSWORD=<same>
 Google__ClientId=
 Google__ClientSecret=
+Auth__AllowedEmails=<your-google-email>   # 030
 DataProtection__KeysPath=/keys
 App__Origin=https://<your-domain>
 MarketData__Brapi__Token=

@@ -144,6 +144,10 @@ internal sealed class IdentityApiFactory(
                 // validates that both are present before it will run at all.
                 ["Google:ClientId"] = "test-client-id",
                 ["Google:ClientSecret"] = "test-client-secret",
+
+                // Development may leave the list empty; any other host refuses to boot (030).
+                // Set either way, so a list in the developer's own user secrets stays out.
+                ["Auth:AllowedEmails"] = environment == "Development" ? "" : "owner@example.com",
             }).AddInMemoryCollection(settings ?? new Dictionary<string, string?>()));
 
         builder.ConfigureServices(services =>

@@ -49,6 +49,7 @@ POSTGRES_PASSWORD=verify-only
 Google__ClientId=verify-dummy-client-id
 Google__ClientSecret=verify-dummy-client-secret
 App__Origin=http://127.0.0.1:$PORT
+Auth__AllowedEmails=owner@example.com
 MarketData__ScheduledSync=false
 TUNNEL_TOKEN=verify-unused
 EOF

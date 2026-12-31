@@ -38,6 +38,7 @@ internal sealed class HealthApiFactory(string connectionString, bool migrateOnSt
                     Path.Combine(Path.GetTempPath(), "finance-app-tests", Guid.NewGuid().ToString("N")),
                 ["Google:ClientId"] = "test-client-id",
                 ["Google:ClientSecret"] = "test-client-secret",
+                ["Auth:AllowedEmails"] = "owner@example.com",
             }));
     }
 }

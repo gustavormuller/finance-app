@@ -1,7 +1,7 @@
 # Personal Finance — Architecture
 
 > Personal project. Dual goal: a tool I actually use + going deeper into .NET, Docker and financial modelling.
-> My own use first, then family and friends (5–10 people). SaaS is a possibility, not a plan.
+> My own use only (030). Not a SaaS, and not one later.
 > Budget: **R$50/month** for personal use, ceiling of R$100 with the small group.
 > Revision: 2026-08 (rev. 3). Replaces the multi-tenant SaaS plan that cost R$190–270/month.
 
@@ -62,7 +62,7 @@
 
 ### Decision
 
-**ASP.NET Core Identity + the Google provider**, cookie session, open registration.
+**ASP.NET Core Identity + the Google provider**, cookie session, sign-in for listed addresses only (030).
 
 ```
 Microsoft.AspNetCore.Identity.EntityFrameworkCore
@@ -83,7 +83,11 @@ HttpOnly · Secure · SameSite=Lax
 
 Revisit only if one day there is a native app (not a PWA) consuming the API from another origin.
 
-### Open registration, AI behind a flag
+### Who may sign in, AI behind a flag
+
+Since 030 only the addresses in `Auth:AllowedEmails` sign in: the app reads its owner's bank
+(ADR-010 as amended). The reasoning below is the original one, for open registration. The AI
+flag it describes is still in place.
 
 Anyone creates an account with Google. No allowlist, no invitation.
 
@@ -814,6 +818,7 @@ ConnectionStrings__Default=Host=postgres;Database=financas;Username=...;Password
 # Auth
 Google__ClientId=
 Google__ClientSecret=
+Auth__AllowedEmails=                 # who may sign in, comma separated (030)
 DataProtection__KeyPath=/keys        # persistent volume, otherwise cookies invalidate on every deploy
 
 # E-mail
@@ -934,7 +939,7 @@ better-auth is TypeScript, incompatible with a .NET backend. Identity is native,
 `HttpOnly` cookie instead of JWT: frontend and API are same-origin behind Caddy, and a token in localStorage is readable by JS (XSS becomes session theft).
 *Revisit if:* a native app appears consuming the API from another origin.
 
-### ADR-010 — Open registration, with AI behind a per-user flag
+### ADR-010 — Open registration, with AI behind a per-user flag *(amended in 030)*
 Invitations and allowlists were considered and discarded: both put the gate at sign-up, which is not where the cost is. The AI ceiling is a limit, not a charge — an account created and idle costs zero.
 The correct gate is `ai_enabled` per user: one column, one check, and the only resource with relevant marginal cost stays controlled without stopping anyone from using the app.
 *Requires:* per-IP rate limit on sign-up, upload size limit, published Google consent screen.
@@ -944,6 +949,10 @@ endpoint is unofficial and for personal use only, and the owner is today the app
 user. Before anyone else uses the app, revisit both: move the shared catalogue to sources
 whose terms allow serving others, or close registration. Any signed-in user can also edit a
 catalogue entry's source (025), which every holder of that entry shares.
+**Amendment (030).** Registration is closed. The app is its owner's only, no longer a possible
+SaaS, and it now holds a key that reads the owner's bank accounts. `Auth:AllowedEmails` lists the
+Google addresses that may sign in; an address outside it creates nothing, and any environment but
+Development refuses to boot without the list. `ai_enabled` and the per-user filters (ADR-007) stay.
 
 ### ADR-011 — Daily derived snapshots, recomputable
 Portfolio value per day is expensive to compute on demand and mandatory for TWR. `portfolio_daily` is a derivation materialised by the nightly job, never the source of truth.

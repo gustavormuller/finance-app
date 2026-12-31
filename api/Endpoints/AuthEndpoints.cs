@@ -136,8 +136,10 @@ public static class AuthEndpoints
 
             var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, DevelopmentProvider));
 
-            await externalSignIn.SignInAsync(DevelopmentProvider, principal);
+            var outcome = await externalSignIn.SignInAsync(DevelopmentProvider, principal);
 
-            return Results.NoContent();
+            return outcome == ExternalSignInOutcome.SignedIn
+                ? Results.NoContent()
+                : Results.StatusCode(StatusCodes.Status403Forbidden);
         });
 }

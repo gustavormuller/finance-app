@@ -7,6 +7,7 @@ import { useSearch } from '@tanstack/react-router';
 const MESSAGES: Record<string, string> = {
   unverified:
     'O Google informa que este e-mail não está verificado. Verifique-o com o Google e tente de novo — nenhuma conta foi criada.',
+  not_allowed: 'Este e-mail não tem acesso a este aplicativo. Nenhuma conta foi criada.',
   cancelled: 'A entrada foi cancelada. Nada foi criado, e você pode tentar de novo quando quiser.',
   auth_failed:
     'Não foi possível concluir a entrada. Tente de novo; se continuar acontecendo, o problema é do nosso lado.',

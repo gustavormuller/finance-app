@@ -15,6 +15,9 @@ public enum ExternalSignInOutcome
     /// is issued: an unverified address is an address someone else may own.
     /// </summary>
     EmailNotVerified,
+
+    /// <summary>The address is not on <see cref="AllowedEmails"/>. Nothing is written.</summary>
+    NotAllowed,
 }
 
 /// <summary>
@@ -33,6 +36,7 @@ public sealed class ExternalSignIn(
     UserManager<AppUser> users,
     SignInManager<AppUser> signInManager,
     AppDbContext database,
+    AllowedEmails allowedEmails,
     ILogger<ExternalSignIn> logger)
 {
     /// <summary>
@@ -55,6 +59,15 @@ public sealed class ExternalSignIn(
                 provider);
 
             return ExternalSignInOutcome.EmailNotVerified;
+        }
+
+        // After the verification, so an address is only compared once Google vouches for
+        // it, and before the lookup, so an account that already exists is refused too.
+        if (!allowedEmails.MaySignIn(email))
+        {
+            logger.LogWarning("Refused a {Provider} sign-in because the address is not allowed.", provider);
+
+            return ExternalSignInOutcome.NotAllowed;
         }
 
         var subject = externalUser.FindFirstValue(ClaimTypes.NameIdentifier)
