@@ -80,5 +80,5 @@ test('a delete from a tab whose session ended in another one says so, and delete
   await page.goto('/accounts');
   await expect(page.getByRole('heading', { name: 'Ainda aqui', exact: true })).toBeVisible();
   await page.goto('/categories');
-  await expect(page.getByTestId('category-name')).toHaveCount(9);
+  await expect(page.getByTestId('category-name')).toHaveCount(14);
 });

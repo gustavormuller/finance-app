@@ -1,4 +1,6 @@
-﻿namespace Finance.Api.Domain.Transactions;
+﻿using Finance.Api.Domain.Import;
+
+namespace Finance.Api.Domain.Transactions;
 
 /// <summary>
 /// One dated movement of money. A fact, above the line: never overwritten by a
@@ -57,6 +59,12 @@ public sealed class Transaction : IUserOwned
     /// 004, which are never matched — they were entered by hand. No backfill.
     /// </summary>
     public string? NormalizedDescription { get; set; }
+
+    /// <summary>
+    /// Who chose <see cref="CategoryId"/> (032). <see cref="CategorySource.None"/> on a row
+    /// older than the record of it.
+    /// </summary>
+    public CategorySource CategorySource { get; set; }
 
     /// <summary>
     /// The bank connection's own category, as sent (030). Kept so it can be measured against

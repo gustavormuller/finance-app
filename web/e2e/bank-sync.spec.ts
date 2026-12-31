@@ -35,5 +35,8 @@ test('the owner links the bank and both balances are there, with nothing to conf
   await expect(page.getByRole('row', { name: /Pagamento de fatura/ })).toContainText('Transferência');
   await expect(page.getByRole('row', { name: /Pagamento de fatura/ })).toContainText('10/03/2026');
   await expect(page.getByRole('row', { name: /Farmácia/ })).toHaveCount(1);
+  // Filed by the bank's own categories (032).
+  await expect(page.getByRole('row', { name: /Padaria Central/ }).first()).toContainText('Alimentação');
+  await expect(page.getByRole('row', { name: /Farmácia/ })).toContainText('Saúde');
   await expect(page.getByRole('row', { name: /Loja de Móveis/ })).toHaveCount(0);
 });

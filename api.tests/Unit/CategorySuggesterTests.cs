@@ -64,6 +64,14 @@ public sealed class CategorySuggesterTests
         Assert.Equal(Food.Id, CategorySuggester.Suggest(-1m, Food, Outros, OutrasReceitas, Transferencia));
     }
 
+    /// <summary>032 spec test 3. A refund is not filed under what was bought.</summary>
+    [Fact]
+    public void The_banks_category_has_to_agree_with_the_sign()
+    {
+        Assert.Equal(Food.Id, CategorySuggester.Suggest(-1m, null, Outros, OutrasReceitas, Food));
+        Assert.Equal(OutrasReceitas.Id, CategorySuggester.Suggest(1m, null, Outros, OutrasReceitas, Food));
+    }
+
     /// <summary>Zero is not a movement; the row is Invalid before suggestion matters.</summary>
     [Fact]
     public void Zero_gets_no_suggestion() =>

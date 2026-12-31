@@ -68,7 +68,7 @@ test('with AI on, "Sugerir com IA" changes the preview rows in place (fake provi
   await expect(firstRow.locator('option:checked')).toHaveText('Alimentação');
   await expect(
     page.getByRole('row', { name: /EMPRESA LTDA/ }).getByRole('combobox').locator('option:checked'),
-  ).toHaveText('Salário');
+  ).toHaveText('Rendimentos');
 
   await importStep(page).getByRole('button', { name: 'Sugerir com IA' }).click();
   await expect(importStep(page).getByRole('status')).toHaveText('Nenhuma linha na categoria padrão para a IA sugerir.');

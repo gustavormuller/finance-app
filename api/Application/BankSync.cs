@@ -168,6 +168,8 @@ public sealed class BankSync(
             await commands.CommitAsync(open.Id, ct);
         }
 
+        await RefileAsync(account, ct);
+
         var bank = await pluggy.GetAccountAsync(account.ExternalId!, ct);
         var read = BankRows.Read(await pluggy.GetTransactionsAsync(bank.Id, ct), bank.IsCard, account.Currency);
 
@@ -216,6 +218,37 @@ public sealed class BankSync(
 
         return new AccountSyncResult(
             account.Id, account.Name, null, added, vanished.Count, invalid, read.Pending, read.LaterInstalments, null);
+    }
+
+    /// <summary>
+    /// Rows from before 032 that nobody filed take the bank's category. Each gets a source,
+    /// so it happens once, and a later "Outros" is the person's (032, decision 7).
+    /// </summary>
+    private async Task RefileAsync(Account account, CancellationToken ct)
+    {
+        var categories = await database.Categories.AsNoTracking().Where(category => category.ParentId == null).ToListAsync(ct);
+        var defaults = categories
+            .Where(category => category.Name is DefaultCategories.OtherExpenseName or DefaultCategories.OtherIncomeName)
+            .Select(category => category.Id)
+            .ToList();
+        var unfiled = database.Transactions
+            .Where(row => row.AccountId == account.Id && row.CategorySource == CategorySource.None)
+            .Where(row => row.ProviderCategory != null && defaults.Contains(row.CategoryId));
+
+        foreach (var sent in await unfiled.Select(row => row.ProviderCategory!).Distinct().ToListAsync(ct))
+        {
+            if (categories.Find(category => category.Name == BankCategories.NameFor(sent)) is not { } named)
+            {
+                continue;
+            }
+
+            await unfiled
+                .Where(row => row.ProviderCategory == sent)
+                .Where(row => named.Kind == CategoryKind.Transfer || row.Money.Amount < 0 == (named.Kind == CategoryKind.Expense))
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(row => row.CategoryId, named.Id)
+                    .SetProperty(row => row.CategorySource, CategorySource.Provider), ct);
+        }
     }
 
     /// <summary>

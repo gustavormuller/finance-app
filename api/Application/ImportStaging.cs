@@ -199,7 +199,7 @@ public sealed class ImportStaging(AppDbContext database)
     }
 
     /// <summary>
-    /// ADR-012 rung 2, the bank's own transfers (030) and the sign default. A row nothing resolves for becomes
+    /// ADR-012 rung 2, the bank's own category (030, 032) and the sign default. A row nothing resolves for becomes
     /// Invalid with "Categoria não encontrada", which only happens once the seeded
     /// defaults are gone.
     /// </summary>
@@ -226,44 +226,48 @@ public sealed class ImportStaging(AppDbContext database)
         var defaultExpense = Default(DefaultCategories.OtherExpenseName);
         var defaultIncome = Default(DefaultCategories.OtherIncomeName);
 
-        var transfer = Default(DefaultCategories.TransferName);
-
         var keys = rows.Select(row => row.NormalizedDescription!).Distinct().ToList();
 
-        // The most recent committed transaction per normalized description, decided
-        // in the database rather than by fetching every match.
+        // The most recent committed transaction per normalized description, one the person
+        // filed before any other, decided in the database rather than by fetching every match.
         var history = await database.Transactions
             .Where(transaction => transaction.NormalizedDescription != null && keys.Contains(transaction.NormalizedDescription))
             .GroupBy(transaction => transaction.NormalizedDescription!)
             .Select(group => new
             {
                 Key = group.Key,
-                CategoryId = group
-                    .OrderByDescending(transaction => transaction.Date)
+                Last = group
+                    .OrderByDescending(transaction => transaction.CategorySource == CategorySource.User)
+                    .ThenByDescending(transaction => transaction.Date)
                     .ThenByDescending(transaction => transaction.CreatedAt)
-                    .Select(transaction => transaction.CategoryId)
+                    .Select(transaction => new { transaction.CategoryId, transaction.CategorySource })
                     .First(),
             })
-            .ToDictionaryAsync(entry => entry.Key, entry => entry.CategoryId, cancellationToken);
+            .ToDictionaryAsync(entry => entry.Key, entry => entry.Last, cancellationToken);
 
         foreach (var row in rows)
         {
-            var remembered = history.TryGetValue(row.NormalizedDescription!, out var categoryId)
-                && choices.TryGetValue(categoryId, out var choice)
-                ? choice
-                : null;
+            var last = history.GetValueOrDefault(row.NormalizedDescription!);
+            var remembered = last is null ? null : choices.GetValueOrDefault(last.CategoryId);
+            var bank = BankCategories.NameFor(row.ProviderCategory) is { } name ? Default(name) : null;
 
-            var ownTransfer = BankRows.IsOwnTransfer(row.ProviderCategory) ? transfer : null;
+            // What the bank says about this row beats a history nobody chose (032, decision 4).
+            var chosen = last?.CategorySource == CategorySource.User
+                || (last?.CategorySource != CategorySource.Provider && remembered != defaultExpense && remembered != defaultIncome);
+
+            if (!chosen && bank?.Accepts(row.Amount!.Value) == true)
+            {
+                remembered = null;
+            }
 
             row.CategoryId = CategorySuggester.Suggest(
-                row.Amount!.Value, remembered, defaultExpense, defaultIncome, ownTransfer);
+                row.Amount!.Value, remembered, defaultExpense, defaultIncome, bank);
 
-            // Rung 3 may only touch a row the sign default filed, so never one the bank called
-            // a transfer. A remembered category
-            // wins even where it is the default itself: history chose it.
+            // Rung 3 may only touch a row the sign default filed, so never one the bank named.
+            // A remembered category wins even where it is the default itself: history chose it.
             row.CategorySource = row.CategoryId is null ? CategorySource.None
                 : row.CategoryId == remembered?.Id ? CategorySource.History
-                : row.CategoryId == ownTransfer?.Id ? CategorySource.Provider
+                : row.CategoryId == bank?.Id ? CategorySource.Provider
                 : CategorySource.Default;
 
             if (row.CategoryId is null)

@@ -4,7 +4,7 @@ import { createAccount, createTransaction, devLogin, holdBack, uniqueEmail, utcD
 
 /**
  * Spec 024: `/categories`, against the real API and a real PostgreSQL. Every test signs in
- * as its own user, so it starts from the nine default categories and nothing else.
+ * as its own user, so it starts from the fourteen default categories and nothing else.
  */
 
 /** The table of one kind: Receitas, Despesas or Transferências. */
@@ -25,24 +25,28 @@ test('the default categories are grouped by kind, filtered by kind and found wit
   await devLogin(page, uniqueEmail('e2e-categories'), 'Ada Lovelace');
   await page.goto('/categories');
 
-  await expect(kind(page, 'Receitas').getByTestId('category-name')).toHaveText(['Outras receitas', 'Salário']);
+  await expect(kind(page, 'Receitas').getByTestId('category-name')).toHaveText(['Outras receitas', 'Rendimentos', 'Salário']);
   await expect(kind(page, 'Despesas').getByTestId('category-name')).toHaveText([
     'Alimentação',
+    'Compras',
     'Lazer',
     'Moradia',
     'Outros',
     'Saúde',
+    'Serviços',
+    'Taxas e impostos',
     'Transporte',
+    'Viagem',
   ]);
   await expect(kind(page, 'Transferências').getByTestId('category-name')).toHaveText(['Transferência']);
-  await expect(page.getByRole('switch', { name: 'Só as sem uso (9)' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Só as sem uso (14)' })).toBeVisible();
 
   const filters = page.getByRole('group', { name: 'Filtrar por tipo' });
   await filters.getByRole('button', { name: 'Receitas' }).click();
-  await expect(names(page)).toHaveText(['Outras receitas', 'Salário']);
+  await expect(names(page)).toHaveText(['Outras receitas', 'Rendimentos', 'Salário']);
   await expect(kind(page, 'Despesas')).toHaveCount(0);
   await filters.getByRole('button', { name: 'Todas' }).click();
-  await expect(names(page)).toHaveCount(9);
+  await expect(names(page)).toHaveCount(14);
 
   const search = page.getByLabel('Buscar categoria');
   await search.fill('saude');
@@ -108,7 +112,7 @@ test('a category and a subcategory are created, renamed and deleted', async ({ p
   await expect(row(page, 'Cursos online')).toHaveCount(0);
   await page.getByRole('button', { name: 'Excluir Educação' }).click();
   await expect(row(page, 'Educação')).toHaveCount(0);
-  await expect(names(page)).toHaveCount(9);
+  await expect(names(page)).toHaveCount(14);
 });
 
 test('a name in use and a category with transactions are refused with the reason', async ({ page }) => {
@@ -173,11 +177,23 @@ test("each category's use over the last 12 months, its share, and the unused one
   await expect(alimentacao.getByTestId('category-count')).toHaveText('3');
   await expect(alimentacao.getByTestId('amount')).toHaveText('−175,00');
 
-  // Nine defaults plus Padaria, four of them used.
-  const unused = page.getByRole('switch', { name: 'Só as sem uso (6)' });
+  // Fourteen defaults plus Padaria, four of them used.
+  const unused = page.getByRole('switch', { name: 'Só as sem uso (11)' });
   await unused.click();
   await expect(unused).toHaveAttribute('aria-checked', 'true');
-  await expect(names(page)).toHaveText(['Outras receitas', 'Moradia', 'Outros', 'Saúde', 'Transporte', 'Transferência']);
+  await expect(names(page)).toHaveText([
+    'Outras receitas',
+    'Rendimentos',
+    'Compras',
+    'Moradia',
+    'Outros',
+    'Saúde',
+    'Serviços',
+    'Taxas e impostos',
+    'Transporte',
+    'Viagem',
+    'Transferência',
+  ]);
 });
 
 test('a refusal the API sends as a 400 is explained in Portuguese', async ({ page }) => {

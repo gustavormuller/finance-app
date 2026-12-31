@@ -82,6 +82,7 @@ public sealed class ImportCommands(AppDbContext database)
             UserId = batch.UserId,
             AccountId = account.Id,
             CategoryId = row.CategoryId!.Value,
+            CategorySource = row.CategorySource,
             Money = new Money(row.Amount!.Value, account.Currency),
             Date = row.Date!.Value,
             Description = Truncate(row.RawDescription.Trim()),

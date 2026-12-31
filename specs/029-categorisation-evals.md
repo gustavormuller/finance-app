@@ -14,8 +14,8 @@ Marked **(review)** where the spec picked a default a person should confirm.
 | # | Question | Decision |
 |---|---|---|
 | 1 | Where it lives, in what language | `evals/`, Python 3.12, outside the .NET solution and never deployed. Offline analysis, not app code, and Python is where the retrieval libraries are. **(review)** |
-| 2 | Where the labels come from | The app's database, read directly and read-only by the loader, because the CSV export is going away. A label is the category on a committed transaction, so the owner labels by correcting categories in the app. Data comes from the bank sync (030), which must land first. |
-| 3 | Rows that are not labels | A row filed under the sign defaults ("other" expense and income) is dropped: it usually means nobody chose. The report says how many were dropped. **(review)** |
+| 2 | Where the labels come from | The app's database, read directly and read-only by the loader, because the CSV export is going away. A label is a category the owner chose: `Transactions.CategorySource` is `User` (032). The category the bank or a default gave is never one. Data comes from the bank sync (030), which must land first. |
+| 3 | Rows that are not labels | Every row whose source is not `User` is dropped, and the report says how many. **Open since 032:** the owner corrects only what is wrong, so corrections alone hold mostly the bank's mistakes and would make it look worse than it is. The test set needs a random sample of descriptions the owner reviewed one by one, the right ones confirmed too; how to confirm one in the app is to be decided before checkpoint 1. **(review)** |
 | 4 | History and test | Split by date, never at random: the newest rows are the test, everything before them is history, as in a real import. The rows just before the test are the validation slice, the only one settings (k, thresholds, prompt wording) may be tuned on. |
 | 5 | One vote per merchant | The test set keeps one row per normalized description and kind, so a merchant seen 20 times does not count 20 times. |
 | 6 | The number that matters | Accuracy on **unseen** descriptions: test rows with no exact match in history. Those are the only rows rung 3 receives in the app; the rest are already answered by rung 2. Accuracy over all rows is reported beside it. |
@@ -32,6 +32,7 @@ Marked **(review)** where the spec picked a default a person should confirm.
 | Method | What it answers |
 |---|---|
 | A. Sign default | The floor |
+| A2. The bank's category | The table in `BankCategories` (032): free, and what the app does today |
 | B. Exact history | Rung 2 today. Answers nothing on unseen rows, by definition |
 | C. Similar text | Nearest past descriptions by character n-grams. Free, no model |
 | D. Similar meaning | Nearest past descriptions by local embeddings |

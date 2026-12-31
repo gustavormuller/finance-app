@@ -30,12 +30,17 @@ public static class DefaultCategories
     public static readonly IReadOnlyList<(string Name, CategoryKind Kind)> All =
     [
         ("Salário", CategoryKind.Income),
+        ("Rendimentos", CategoryKind.Income),
         (OtherIncomeName, CategoryKind.Income),
         ("Moradia", CategoryKind.Expense),
         ("Alimentação", CategoryKind.Expense),
         ("Transporte", CategoryKind.Expense),
         ("Saúde", CategoryKind.Expense),
         ("Lazer", CategoryKind.Expense),
+        ("Compras", CategoryKind.Expense),
+        ("Viagem", CategoryKind.Expense),
+        ("Serviços", CategoryKind.Expense),
+        ("Taxas e impostos", CategoryKind.Expense),
         (OtherExpenseName, CategoryKind.Expense),
         (TransferName, CategoryKind.Transfer),
     ];
