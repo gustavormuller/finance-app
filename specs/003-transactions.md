@@ -116,7 +116,7 @@ pt-BR, because the UI renders them verbatim.
 
 1. `Amount` may not be zero.
 2. Transaction `Currency` must equal its account's `Currency`.
-3. Sign must match category kind: `Income` requires a positive amount, `Expense` a negative one.
+3. Sign must match category kind: `Income` requires a positive amount, `Expense` a negative one. *(Amended in 040: `Expense` takes a positive amount too, a refund.)*
 4. `AccountId` and `CategoryId` must resolve **under the current user's filter**. A row belonging to another user must behave as if it does not exist — `400`, never `403`, and never a successful write.
 5. `Date` between `1900-01-01` and one year from today. A sanity bound, not a business rule — it exists to catch parse errors in 004.
 6. A category with a `ParentId` may not be given children.

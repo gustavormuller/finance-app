@@ -5,7 +5,10 @@ namespace Finance.Api.Domain.Import;
 /// <summary>A category the suggester may pick, with the kind it must agree with.</summary>
 public sealed record CategoryChoice(Guid Id, CategoryKind Kind)
 {
-    /// <summary>003's rule 3: the kind agrees with the sign, and a transfer takes either.</summary>
+    /// <summary>
+    /// The kind agrees with the sign, and a transfer takes either. Stricter than 003's rule 3
+    /// since 040: a refund is for a person or the bank's rules to say, never a guess.
+    /// </summary>
     public bool Accepts(decimal amount) =>
         Kind == CategoryKind.Transfer || (amount != 0m && Kind == (amount < 0m ? CategoryKind.Expense : CategoryKind.Income));
 }
@@ -25,8 +28,7 @@ public static class CategorySuggester
     /// <summary>
     /// Null when nothing acceptable exists, which makes the row Invalid with
     /// "Categoria não encontrada" rather than filed somewhere at random. Every
-    /// candidate is held to 003's rule 3: its kind has to agree with the sign, or the
-    /// commit would be refused anyway. The sign default is only ever Expense or
+    /// candidate's kind has to agree with the sign (<see cref="CategoryChoice.Accepts"/>). The sign default is only ever Expense or
     /// Income, never a Transfer.
     /// </summary>
     /// <param name="bank">

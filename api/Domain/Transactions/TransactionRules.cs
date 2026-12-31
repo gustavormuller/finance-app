@@ -39,8 +39,8 @@ public static class TransactionRules
             : null;
 
     /// <summary>
-    /// Spec rule 3. Keeps "Salary: -3000" and "Rent: +1200" out of the database,
-    /// where they would quietly corrupt every later aggregation.
+    /// Spec rule 3. Keeps "Salary: -3000" out of the database, where it would quietly corrupt
+    /// every later aggregation. A positive expense is a refund, and lowers the total (040).
     /// </summary>
     /// <remarks>
     /// Zero passes here and is caught by <see cref="ValidateAmount"/>, so a zero
@@ -50,11 +50,8 @@ public static class TransactionRules
     {
         CategoryKind.Income when amount < 0m =>
             new RuleViolation(AmountField, "Uma categoria de receita exige um valor positivo."),
-        CategoryKind.Expense when amount > 0m =>
-            new RuleViolation(AmountField, "Uma categoria de despesa exige um valor negativo."),
-        // A transfer leaves one account and arrives in another, so either sign
-        // is legitimate. Zero is still rule 1's to refuse.
-        CategoryKind.Transfer => null,
+        // A transfer leaves one account and arrives in another, so either sign is legitimate
+        // there too. Zero is still rule 1's to refuse.
         _ => null,
     };
 

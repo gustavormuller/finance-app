@@ -97,7 +97,7 @@ public static class AiCategorisation
                 && property.Value.ValueKind == JsonValueKind.String
                 && Guid.TryParse(property.Value.GetString(), out var categoryId)
                 && owned.TryGetValue(categoryId, out var kind)
-                && TransactionRules.ValidateSign(amount, kind) is null)
+                && new CategoryChoice(categoryId, kind).Accepts(amount))
             {
                 kept[rowId] = categoryId;
             }

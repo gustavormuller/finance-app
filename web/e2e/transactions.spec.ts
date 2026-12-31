@@ -128,6 +128,15 @@ test('editing a transaction updates its row', async ({ page }) => {
   await expect(edited.getByTestId('amount')).toHaveText('+61,90');
   await expect(edited).toContainText('Outras receitas');
 
+  // Money that arrived is a refund in an expense category (040), unless it is said to be spent.
+  await edited.getByRole('button', { name: 'Editar' }).click();
+  await page.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Lazer' });
+  await expect(page.getByRole('radio', { name: 'Reembolso' })).toBeChecked();
+  await page.getByRole('button', { name: 'Salvar lançamento' }).click();
+
+  await expect(edited).toContainText('Lazer');
+  await expect(edited.getByTestId('amount')).toHaveText('+61,90');
+
   // A transfer that arrived opens on its own direction.
   await createTransaction(page, {
     account: 'Cash',

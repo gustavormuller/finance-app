@@ -119,7 +119,7 @@ public sealed class DashboardQueries(AppDbContext database)
           AND t."Date" >= make_date(@year, @month, 1)
           AND t."Date" < (make_date(@year, @month, 1)::timestamp + interval '1 month')::date
         GROUP BY root."Id", root."Name"
-        ORDER BY abs(SUM(t."Amount")) DESC, root."Name"
+        ORDER BY CASE WHEN @kind = 1 THEN SUM(t."Amount") ELSE -SUM(t."Amount") END, root."Name"
         """;
 
     /// <remarks>

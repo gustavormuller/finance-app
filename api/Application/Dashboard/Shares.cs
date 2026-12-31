@@ -18,6 +18,10 @@ internal static class Shares
 
     public static IReadOnlyList<decimal> Of(IReadOnlyList<decimal> amounts)
     {
+        // A category that ended on the other side of zero, more refunded than spent (040), is
+        // no part of the whole: its share is 0 and the others sum to 1.
+        var sign = Math.Sign(amounts.Sum());
+        amounts = [.. amounts.Select(amount => Math.Sign(amount) == sign ? amount : 0m)];
         var total = amounts.Sum();
 
         if (total == 0m)
@@ -28,8 +32,7 @@ internal static class Shares
         var exact = amounts.Select(amount => amount / total * Units).ToArray();
         var units = exact.Select(decimal.Floor).ToArray();
 
-        // All amounts share a sign (rule 3 keeps an Income or Expense category on one
-        // side of zero), so what is missing is between zero and one unit per row.
+        // All amounts left share a sign, so what is missing is between zero and one unit per row.
         var missing = (int)Math.Clamp(Units - units.Sum(), 0m, units.Length);
 
         foreach (var index in Enumerable.Range(0, units.Length)
