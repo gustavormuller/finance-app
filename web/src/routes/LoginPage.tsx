@@ -1,4 +1,6 @@
-import { useSearch } from '@tanstack/react-router';
+import { Navigate, useSearch } from '@tanstack/react-router';
+
+import { useMe } from '../auth/useMe';
 
 /**
  * Every ?error= the callback can send. An unknown code renders no message rather
@@ -22,6 +24,13 @@ export default function LoginPage() {
   const { error, notice } = useSearch({ from: '/login' });
   const message = error === undefined ? undefined : MESSAGES[error];
   const information = notice === undefined ? undefined : NOTICES[notice];
+
+  const { data: user, isSuccess } = useMe();
+
+  // Already signed in, and nothing here to read (042).
+  if (isSuccess && user && error === undefined && notice === undefined) {
+    return <Navigate to="/" replace />;
+  }
 
   return (
     // A single glass card in the middle of the page; the product name stays in

@@ -101,6 +101,27 @@ describe('the protected layout', () => {
     });
   });
 
+  /** Spec 042 tests 1 and 2: what a restart of the API looks like, a 500 from the proxy included. */
+  it.each([
+    [200, signedInUser, '/'],
+    [401, null, '/login'],
+  ])('waits for an API that does not answer, then follows its %i', async (status, body, path) => {
+    let down = true;
+    stubMe(async () => {
+      if (down) return new Response(null, { status: 500 });
+      return new Response(body === null ? null : JSON.stringify(body), { status });
+    });
+
+    const router = renderAt('/');
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Não foi possível falar com o servidor');
+    expect(router.state.location.pathname).toBe('/');
+
+    down = false;
+    await waitFor(() => expect(screen.queryByText(/falar com o servidor/)).not.toBeInTheDocument(), { timeout: 4000 });
+    await waitFor(() => expect(router.state.location.pathname).toBe(path));
+  });
+
   it('renders neither the page nor the login page while /api/auth/me is in flight', async () => {
     // Never settles, so the loading state is the only state this test can observe.
     const fetchMe = stubMe(() => new Promise<Response>(() => {}));

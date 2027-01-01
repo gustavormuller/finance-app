@@ -25,6 +25,8 @@ async function fetchMe(): Promise<AuthenticatedUser | null> {
   return (await response.json()) as AuthenticatedUser;
 }
 
+const RETRY_MS = 2_000;
+
 export function useMe() {
   return useQuery({
     queryKey: ['me'],
@@ -32,5 +34,7 @@ export function useMe() {
     // A retried 401 would keep the guard in its loading state, showing a blank page
     // to someone who simply is not signed in.
     retry: false,
+    // An API that does not answer is restarting more often than gone: keep asking (042).
+    refetchInterval: (query) => (query.state.status === 'error' ? RETRY_MS : false),
   });
 }

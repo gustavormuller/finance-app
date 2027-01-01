@@ -57,6 +57,7 @@ Each spec contains:
 | 035 | binance-deposits | a Pix that deposits at Binance is a transfer, not spending |
 | 040 | money-in | a refund or a friend's share lowers the expenses, and the company's money has its own category |
 | 041 | generic-descriptions | correcting one "PIX recebido" does not decide the category of the next ones |
+| 042 | session-survives-restart | an API that is restarting is waited for, not taken for a sign-out |
 
 One number per session set. If a feature needs more than three sessions, it was scoped
 too large — split it.
